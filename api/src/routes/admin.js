@@ -1,7 +1,6 @@
 const router = require('express').Router();
 const fs = require('fs');
 const path = require('path');
-const { parse } = require('csv-parse/sync');
 const bcrypt = require('bcrypt');
 const prisma = require('../db');
 const { requireAuth, requireRole, genererJeton } = require('../middleware/auth');
@@ -10,74 +9,151 @@ const { sendInvitation } = require('../services/email');
 const compreface = require('../services/compreface');
 const upload = require('../middleware/upload');
 const { parseCamperXlsx } = require('../services/camperImport');
+const { journaliser } = require('../services/audit');
+const { lancerInvitations, lireTache, SEUIL_ARRIERE_PLAN } = require('../services/invitations');
+const { demanderSuppressionGabarit } = require('../services/gabarits');
+const faceQueue = require('../services/faceQueue');
 
 const adminOnly = [requireAuth, requireRole('ADMIN')];
-const LIEN_ACCUEIL_TTL_MS = 7 * 24 * 60 * 60 * 1000; // liens d'accueil (import) : 7 jours
 const ROLES = ['PHOTOGRAPHE', 'APPROBATEUR', 'ADMIN'];
+const DEUX_JOURS_MS = 2 * 24 * 60 * 60 * 1000;
+
+// Trace d'audit d'une action faite par l'employé connecté. Ne lève jamais.
+const tracer = (req, action, cibleType, cibleId, detail) =>
+  journaliser({ acteurType: 'EMPLOYE', acteurId: req.user.id, action, cibleType, cibleId, detail });
+
+// Pagination FACULTATIVE : active seulement si le client envoie `page` ou `limite`.
+// Retourne null sinon (la route garde alors sa réponse d'origine).
+function lirePagination(query, { defaut = 100, max = 200 } = {}) {
+  if (query.page === undefined && query.limite === undefined) return null;
+  const page = Math.max(1, parseInt(query.page, 10) || 1);
+  const limite = Math.min(max, Math.max(1, parseInt(query.limite, 10) || defaut));
+  return { page, limite, skip: (page - 1) * limite };
+}
 
 // ---------------------------------------------------------------------------
 // Dashboard
 // ---------------------------------------------------------------------------
 
-// GET /api/admin/dashboard — stats globales, par semaine, activité récente, santé
+// Date de la dernière sauvegarde réussie : fichier témoin écrit par scripts/backup.sh
+// (une ligne, date ISO UTC). null si le fichier est absent ou illisible.
+async function lireDerniereSauvegarde() {
+  try {
+    const fichier = path.join(process.env.BACKUP_DIR || '/backups', 'LAST_SUCCESS');
+    const date = new Date((await fs.promises.readFile(fichier, 'utf8')).trim());
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  } catch {
+    return null;
+  }
+}
+
+// État de la file de reconnaissance : { enAttente, enErreur }, null si illisible.
+async function lireFileIa() {
+  try {
+    return await faceQueue.etatFile();
+  } catch {
+    return null;
+  }
+}
+
+async function lireDisque() {
+  try {
+    const st = await fs.promises.statfs(process.env.PHOTOS_PATH || '/data/photos');
+    return {
+      libreGo: Math.round((st.bavail * st.bsize) / 1e9 * 10) / 10,
+      totalGo: Math.round((st.blocks * st.bsize) / 1e9 * 10) / 10,
+    };
+  } catch {
+    return null; // statfs indisponible — on n'affiche rien
+  }
+}
+
+// GET /api/admin/dashboard — stats globales, par semaine, activité récente, santé.
+// Requêtes regroupées : les comptes par statut, par semaine et par parent sont
+// calculés à partir de trois lectures agrégées au lieu d'une série de `count`.
 router.get('/dashboard', ...adminOnly, async (req, res) => {
   try {
-    const [totalPhotos, pendingPhotos, approvedPhotos, rejectedPhotos,
-           totalCampeurs, totalParents, parentsActifs, semaines] = await Promise.all([
-      prisma.photo.count(),
-      prisma.photo.count({ where: { statut: 'PENDING' } }),
-      prisma.photo.count({ where: { statut: 'APPROVED' } }),
-      prisma.photo.count({ where: { statut: 'REJECTED' } }),
-      prisma.campeur.count(),
-      prisma.parent.count(),
-      prisma.parent.count({ where: { compteActif: true } }),
+    const maintenant = new Date();
+    const [photosParStatut, campeurs, parentsParCampeur, semaines, activite,
+           photosEnErreurIa, signalementsOuverts, campeursSansPhotoRecente,
+           etatCompreface, disque, derniereSauvegarde, fileIa] = await Promise.all([
+      prisma.photo.groupBy({ by: ['statut'], _count: { _all: true } }),
+      prisma.campeur.findMany({ select: { id: true, semaineId: true, statut: true } }),
+      prisma.parent.groupBy({ by: ['campeurId', 'compteActif'], _count: { _all: true } }),
       prisma.semaine.findMany({ orderBy: { dateDebut: 'asc' } }),
+      // Activité récente — 10 dernières photos
+      prisma.photo.findMany({
+        take: 10,
+        orderBy: { uploadedAt: 'desc' },
+        select: {
+          id: true, statut: true, uploadedAt: true, approuveAt: true,
+          uploadedBy: { select: { prenom: true, nom: true } },
+          approuvePar: { select: { prenom: true, nom: true } },
+          _count: { select: { tags: true } },
+        },
+      }),
+      prisma.photo.count({ where: { iaErreur: { not: null } } }),
+      prisma.signalement.count({ where: { statut: 'OUVERT' } }),
+      // Campeurs d'une semaine EN COURS sans aucune photo approuvée dans les 2 derniers jours.
+      prisma.campeur.count({
+        where: {
+          semaine: { dateDebut: { lte: maintenant }, dateFin: { gte: maintenant } },
+          photoTags: { none: { photo: { statut: 'APPROVED', approuveAt: { gte: new Date(maintenant.getTime() - DEUX_JOURS_MS) } } } },
+        },
+      }),
+      compreface.ping(),
+      lireDisque(),
+      lireDerniereSauvegarde(),
+      lireFileIa(),
     ]);
 
-    // Stats par semaine (peu de semaines — boucle acceptable)
-    const parSemaine = await Promise.all(semaines.map(async (s) => {
-      const [nbCampeurs, nbConfirmes, nbPartiels, nbParents, nbParentsActifs, nbPhotos] = await Promise.all([
-        prisma.campeur.count({ where: { semaineId: s.id } }),
-        prisma.campeur.count({ where: { semaineId: s.id, statut: 'CONFIRME' } }),
-        prisma.campeur.count({ where: { semaineId: s.id, statut: 'PARTIEL' } }),
-        prisma.parent.count({ where: { campeur: { semaineId: s.id } } }),
-        prisma.parent.count({ where: { campeur: { semaineId: s.id }, compteActif: true } }),
-        prisma.photo.count({ where: { tags: { some: { campeur: { semaineId: s.id } } } } }),
-      ]);
-      return { ...s, nbCampeurs, nbConfirmes, nbPartiels, nbParents, nbParentsActifs, nbPhotos };
-    }));
+    // Photos distinctes par semaine (au moins un campeur de la semaine étiqueté) :
+    // un `count` par semaine, lancés ensemble. Pas d'agrégat Prisma équivalent.
+    const photosParSemaine = await Promise.all(semaines.map((s) =>
+      prisma.photo.count({ where: { tags: { some: { campeur: { semaineId: s.id } } } } })));
 
-    // Activité récente — 10 dernières photos
-    const activite = await prisma.photo.findMany({
-      take: 10,
-      orderBy: { uploadedAt: 'desc' },
-      select: {
-        id: true, statut: true, uploadedAt: true, approuveAt: true,
-        uploadedBy: { select: { prenom: true, nom: true } },
-        approuvePar: { select: { prenom: true, nom: true } },
-        _count: { select: { tags: true } },
-      },
-    });
+    const nbPhotosStatut = (statut) => photosParStatut.find((g) => g.statut === statut)?._count._all || 0;
+    const totalPhotos = photosParStatut.reduce((n, g) => n + g._count._all, 0);
 
-    // Santé système
+    const vide = () => ({ nbCampeurs: 0, nbConfirmes: 0, nbPartiels: 0, nbParents: 0, nbParentsActifs: 0 });
+    const stats = new Map(semaines.map((s) => [s.id, vide()]));
+    const semaineDuCampeur = new Map();
+    for (const c of campeurs) {
+      semaineDuCampeur.set(c.id, c.semaineId);
+      const st = stats.get(c.semaineId);
+      if (!st) continue;
+      st.nbCampeurs++;
+      if (c.statut === 'CONFIRME') st.nbConfirmes++;
+      if (c.statut === 'PARTIEL') st.nbPartiels++;
+    }
+    let totalParents = 0, parentsActifs = 0;
+    for (const g of parentsParCampeur) {
+      const n = g._count._all;
+      totalParents += n;
+      if (g.compteActif) parentsActifs += n;
+      const st = stats.get(semaineDuCampeur.get(g.campeurId));
+      if (!st) continue;
+      st.nbParents += n;
+      if (g.compteActif) st.nbParentsActifs += n;
+    }
+    const parSemaine = semaines.map((s, i) => ({ ...s, ...stats.get(s.id), nbPhotos: photosParSemaine[i] }));
+
     const smtpConfigure = Boolean(process.env.SMTP_USER) && !process.env.SMTP_USER.includes('changeme');
-    let disque = null;
-    try {
-      const st = await fs.promises.statfs(process.env.PHOTOS_PATH || '/data/photos');
-      disque = {
-        libreGo: Math.round((st.bavail * st.bsize) / 1e9 * 10) / 10,
-        totalGo: Math.round((st.blocks * st.bsize) / 1e9 * 10) / 10,
-      };
-    } catch { /* statfs indisponible — on n'affiche rien */ }
 
     res.json({
       totaux: {
-        photos: totalPhotos, pending: pendingPhotos, approved: approvedPhotos, rejected: rejectedPhotos,
-        campeurs: totalCampeurs, parents: totalParents, parentsActifs,
+        photos: totalPhotos, pending: nbPhotosStatut('PENDING'), approved: nbPhotosStatut('APPROVED'), rejected: nbPhotosStatut('REJECTED'),
+        campeurs: campeurs.length, parents: totalParents, parentsActifs,
       },
       semaines: parSemaine,
       activite,
-      sante: { compreface: await compreface.ping(), smtp: smtpConfigure, disque },
+      sante: { compreface: etatCompreface, smtp: smtpConfigure, disque },
+      // Ajouts (vague 2) — l'ancienne interface les ignore.
+      photosEnErreurIa,
+      signalementsOuverts,
+      campeursSansPhotoRecente,
+      derniereSauvegarde,
+      fileIa,
     });
   } catch (err) {
     console.error('dashboard error:', err);
@@ -165,7 +241,7 @@ router.delete('/semaines/:id', ...adminOnly, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Import CSV
+// Import (fichier CampBrain .xlsx)
 // ---------------------------------------------------------------------------
 
 // POST /api/admin/import-xlsx  (multipart: file=xlsx CampBrain) body: semaineId, commit
@@ -220,6 +296,13 @@ router.post('/import-xlsx', ...adminOnly, upload.dataFile.single('file'), async 
       }
     }
 
+    if (commit) {
+      await tracer(req, 'IMPORT_CAMPEURS', 'Semaine', semaineId, {
+        lignes: rapport.total, campeursCrees: rapport.campeursCrees, campeursExistants: rapport.campeursExistants,
+        parentsLies: rapport.parentsLies, nouveauxParents: rapport.nouveauxParents, ignorees: rapport.ignorees.length,
+      });
+    }
+
     // L'import N'ENVOIE PAS d'invitation : les liens d'accès sont envoyés
     // séparément depuis l'onglet Parents (individuel ou « invitations en attente »).
     res.json(rapport);
@@ -229,75 +312,6 @@ router.post('/import-xlsx', ...adminOnly, upload.dataFile.single('file'), async 
   }
 });
 
-// POST /api/admin/import-csv  (multipart, champ: file)
-// Rapport détaillé : créés, doublons, lignes ignorées avec raison
-router.post('/import-csv', ...adminOnly, upload.dataFile.single('file'), async (req, res) => {
-  try {
-    if (!req.file) return res.status(400).json({ error: 'Aucun fichier reçu.' });
-    const rows = parse(req.file.buffer, { columns: true, skip_empty_lines: true, trim: true });
-
-    let created = 0;
-    let doublons = 0;
-    const ignorees = [];
-
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const ligne = i + 2; // 1-based + ligne d'en-tête
-
-      if (!isNonEmptyString(row.prenom_enfant) || !isNonEmptyString(row.nom_enfant)) {
-        ignorees.push({ ligne, raison: 'prenom_enfant ou nom_enfant manquant' });
-        continue;
-      }
-      if (!isEmail(row.email_parent)) {
-        ignorees.push({ ligne, raison: `email_parent invalide (« ${row.email_parent || ''} »)` });
-        continue;
-      }
-
-      const semaine = await prisma.semaine.findFirst({ where: { nom: row.semaine } });
-      if (!semaine) {
-        ignorees.push({ ligne, raison: `semaine « ${row.semaine || ''} » introuvable` });
-        continue;
-      }
-
-      let campeur = await prisma.campeur.findFirst({
-        where: { prenom: row.prenom_enfant, nom: row.nom_enfant, semaineId: semaine.id },
-      });
-      if (!campeur) {
-        campeur = await prisma.campeur.create({
-          data: { prenom: row.prenom_enfant, nom: row.nom_enfant, semaineId: semaine.id },
-        });
-      }
-
-      const exists = await prisma.parent.findFirst({
-        where: { email: row.email_parent, campeurId: campeur.id },
-      });
-      if (exists) {
-        doublons++;
-        continue;
-      }
-
-      const parent = await prisma.parent.create({
-        data: {
-          email: row.email_parent,
-          prenom: row.prenom_parent || '',
-          nom: row.nom_enfant,
-          campeurId: campeur.id,
-        },
-      });
-      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-      const { jeton, tokenHash } = genererJeton();
-      const link = await prisma.magicLink.create({ data: { parentId: parent.id, expiresAt, tokenHash } });
-      try { await sendInvitation(parent.email, jeton); }
-      catch (e) { await prisma.magicLink.delete({ where: { id: link.id } }).catch(() => {}); }
-      created++;
-    }
-
-    res.json({ total: rows.length, created, doublons, ignorees });
-  } catch (err) {
-    console.error('import-csv error:', err);
-    res.status(500).json({ error: 'Erreur serveur — vérifiez le format du CSV.' });
-  }
-});
 
 // ---------------------------------------------------------------------------
 // Employés
@@ -333,6 +347,7 @@ router.post('/employes', ...adminOnly, async (req, res) => {
     const employe = await prisma.employe.create({
       data: { email: email.trim().toLowerCase(), prenom: prenom.trim(), nom: nom.trim(), role, passwordHash },
     });
+    await tracer(req, 'EMPLOYE_CREE', 'Employe', employe.id, { role: employe.role });
     res.status(201).json({ id: employe.id, email: employe.email, role: employe.role });
   } catch (err) {
     if (err.code === 'P2002') return res.status(409).json({ error: 'Un employé avec cet email existe déjà.' });
@@ -357,11 +372,18 @@ router.put('/employes/:id', ...adminOnly, async (req, res) => {
       if (!isNonEmptyString(nom)) return res.status(400).json({ error: 'Nom invalide.' });
       data.nom = nom.trim();
     }
+    let ancienRole = null; // renseigné seulement si le rôle change réellement
     if (role !== undefined) {
       if (!ROLES.includes(role)) return res.status(400).json({ error: 'Rôle invalide.' });
-      // Garde-fou : ne pas retirer le dernier ADMIN
       const cible = await prisma.employe.findUnique({ where: { id } });
       if (!cible) return res.status(404).json({ error: 'Employé introuvable' });
+      // Garde-fou : un admin ne change pas son propre rôle (il se retirerait ses
+      // droits par mégarde). Renvoyer son rôle actuel inchangé reste permis.
+      if (id === req.user.id && role !== cible.role) {
+        return res.status(409).json({ error: 'Tu ne peux pas changer ton propre rôle. Demande à un autre admin.' });
+      }
+      if (role !== cible.role) ancienRole = cible.role;
+      // Garde-fou : ne pas retirer le dernier ADMIN
       if (cible.role === 'ADMIN' && role !== 'ADMIN') {
         const nbAdmins = await prisma.employe.count({ where: { role: 'ADMIN' } });
         if (nbAdmins <= 1) return res.status(409).json({ error: "Impossible : c'est le dernier compte ADMIN." });
@@ -374,9 +396,11 @@ router.put('/employes/:id', ...adminOnly, async (req, res) => {
     }
     if (!Object.keys(data).length) return res.status(400).json({ error: 'Aucun champ à mettre à jour.' });
     // Rôle ou mot de passe modifié : les sessions ouvertes de cet employé sont fermées.
-    if (data.role !== undefined || data.passwordHash !== undefined) data.tokenVersion = { increment: 1 };
+    if (ancienRole || data.passwordHash !== undefined) data.tokenVersion = { increment: 1 };
 
     const employe = await prisma.employe.update({ where: { id }, data });
+    if (ancienRole) await tracer(req, 'EMPLOYE_ROLE_MODIFIE', 'Employe', id, { ancienRole, nouveauRole: employe.role });
+    if (data.passwordHash !== undefined) await tracer(req, 'EMPLOYE_MOT_DE_PASSE_MODIFIE', 'Employe', id);
     res.json({ id: employe.id, email: employe.email, prenom: employe.prenom, nom: employe.nom, role: employe.role });
   } catch (err) {
     if (err.code === 'P2025') return res.status(404).json({ error: 'Employé introuvable' });
@@ -413,6 +437,7 @@ router.delete('/employes/:id', ...adminOnly, async (req, res) => {
       prisma.passwordReset.deleteMany({ where: { employeId: id } }),
       prisma.employe.delete({ where: { id } }),
     ]);
+    await tracer(req, 'EMPLOYE_SUPPRIME', 'Employe', id, { role: cible.role });
     res.json({ ok: true });
   } catch (err) {
     console.error('delete employe error:', err);
@@ -424,16 +449,139 @@ router.delete('/employes/:id', ...adminOnly, async (req, res) => {
 // Parents
 // ---------------------------------------------------------------------------
 
-// GET /api/admin/parents — liste avec campeur + semaine + statut d'invitation
+// Courriels à inviter : jamais invités (aucun lien sur aucune de leurs lignes) et
+// pas encore actifs. Un seul destinataire par courriel → [{ email, parentId }].
+async function courrielsAInviter() {
+  const parents = await prisma.parent.findMany({
+    select: { id: true, email: true, compteActif: true, _count: { select: { magicLinks: true } } },
+    orderBy: { id: 'asc' },
+  });
+  const parEmail = new Map(); // email -> { parentId, invite, actif }
+  for (const p of parents) {
+    const e = parEmail.get(p.email) || { parentId: p.id, invite: false, actif: false };
+    if (p._count.magicLinks > 0) e.invite = true;
+    if (p.compteActif) e.actif = true;
+    parEmail.set(p.email, e);
+  }
+  const aInviter = [];
+  for (const [email, info] of parEmail) {
+    if (!info.invite && !info.actif) aInviter.push({ email, parentId: info.parentId });
+  }
+  return aInviter;
+}
+
+// Un même parent (même courriel) a une ligne Parent PAR ENFANT, mais ses abonnements
+// push, son historique de notifications et ses liens ne sont rattachés qu'à UNE de ces
+// lignes. Supprimer cette ligne-là (retrait d'un enfant) lui faisait perdre ses
+// notifications pour ses AUTRES enfants. Avant de supprimer `lignes` ([{ id, email }]),
+// on rattache donc ces données à une ligne restante du même courriel.
+// Retourne des opérations Prisma à placer EN TÊTE de la transaction de suppression.
+// Sans ligne restante pour un courriel : rien à transférer, tout est supprimé comme avant.
+async function transfertsVersFratrie(lignes) {
+  if (!lignes.length) return [];
+  const idsSupprimes = lignes.map((l) => l.id);
+  const restantes = await prisma.parent.findMany({
+    where: { email: { in: [...new Set(lignes.map((l) => l.email))] }, id: { notIn: idsSupprimes } },
+    select: { id: true, email: true, campeurId: true },
+    orderBy: { id: 'asc' },
+  });
+  if (!restantes.length) return [];
+
+  const destParEmail = new Map();      // email -> id de la ligne qui reçoit
+  const campeursParEmail = new Map();  // email -> enfants restants
+  for (const r of restantes) {
+    if (!destParEmail.has(r.email)) destParEmail.set(r.email, r.id);
+    campeursParEmail.set(r.email, (campeursParEmail.get(r.email) || new Set()).add(r.campeurId));
+  }
+  const aTransferer = lignes.filter((l) => destParEmail.has(l.email));
+  if (!aTransferer.length) return [];
+  const emailDeLigne = new Map(aTransferer.map((l) => [l.id, l.email]));
+  const idsDest = [...new Set(aTransferer.map((l) => destParEmail.get(l.email)))];
+
+  // Historique : on ne garde que les notifications de photos où un enfant RESTANT est
+  // étiqueté, sans doublon (parentId + photoId est unique). Le reste est supprimé
+  // par la transaction, comme avant.
+  const [dejaLa, candidates] = await Promise.all([
+    prisma.notification.findMany({ where: { parentId: { in: idsDest } }, select: { parentId: true, photoId: true } }),
+    prisma.notification.findMany({
+      where: { parentId: { in: aTransferer.map((l) => l.id) } },
+      select: { id: true, parentId: true, photoId: true, photo: { select: { tags: { select: { campeurId: true } } } } },
+    }),
+  ]);
+  const prises = new Set(dejaLa.map((n) => `${n.parentId}:${n.photoId}`));
+  const notifsParDest = new Map();
+  for (const n of candidates) {
+    const email = emailDeLigne.get(n.parentId);
+    const dest = destParEmail.get(email);
+    const restants = campeursParEmail.get(email);
+    if (!n.photo.tags.some((t) => restants.has(t.campeurId))) continue;
+    const cle = `${dest}:${n.photoId}`;
+    if (prises.has(cle)) continue;
+    prises.add(cle);
+    notifsParDest.set(dest, [...(notifsParDest.get(dest) || []), n.id]);
+  }
+
+  const ops = [];
+  for (const l of aTransferer) {
+    const dest = destParEmail.get(l.email);
+    ops.push(prisma.pushSubscription.updateMany({ where: { parentId: l.id }, data: { parentId: dest } }));
+    // Les liens suivent aussi : le parent reste « invité » et un lien déjà envoyé reste valable.
+    ops.push(prisma.magicLink.updateMany({ where: { parentId: l.id }, data: { parentId: dest } }));
+  }
+  for (const [dest, ids] of notifsParDest) {
+    ops.push(prisma.notification.updateMany({ where: { id: { in: ids } }, data: { parentId: dest } }));
+  }
+  return ops;
+}
+
+// GET /api/admin/parents — liste avec campeur + semaine + statut d'invitation.
+// Sans paramètre : tableau complet (forme d'origine).
+// Avec ?page= et/ou ?limite= (défaut 100, max 200), et ?q= facultatif (courriel ou
+// nom/prénom de l'enfant) : { parents, total, page, limite, pages, enAttente }.
 router.get('/parents', ...adminOnly, async (req, res) => {
   try {
-    const parents = await prisma.parent.findMany({
-      include: { campeur: { include: { semaine: true } }, _count: { select: { magicLinks: true } } },
-      orderBy: { createdAt: 'asc' },
+    const include = { campeur: { include: { semaine: true } }, _count: { select: { magicLinks: true } } };
+    const pagination = lirePagination(req.query);
+
+    if (!pagination) {
+      const parents = await prisma.parent.findMany({ include, orderBy: { createdAt: 'asc' } });
+      // invite = ce parent (ou un homonyme par courriel) a déjà reçu un lien
+      const invitParEmail = new Set(parents.filter((p) => p._count.magicLinks > 0).map((p) => p.email));
+      return res.json(parents.map((p) => ({ ...p, invite: invitParEmail.has(p.email) })));
+    }
+
+    const where = {};
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+    if (q) {
+      where.OR = [
+        { email: { contains: q, mode: 'insensitive' } },
+        { campeur: { prenom: { contains: q, mode: 'insensitive' } } },
+        { campeur: { nom: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
+    const [parents, total, aInviter] = await Promise.all([
+      prisma.parent.findMany({
+        where, include,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip: pagination.skip, take: pagination.limite,
+      }),
+      prisma.parent.count({ where }),
+      courrielsAInviter(),
+    ]);
+    // « invite » se décide par COURRIEL, toutes lignes confondues (pas seulement la page).
+    const emails = [...new Set(parents.map((p) => p.email))];
+    const invites = emails.length
+      ? await prisma.parent.findMany({ where: { email: { in: emails }, magicLinks: { some: {} } }, select: { email: true } })
+      : [];
+    const invitParEmail = new Set(invites.map((p) => p.email));
+    res.json({
+      parents: parents.map((p) => ({ ...p, invite: invitParEmail.has(p.email) })),
+      total,
+      page: pagination.page,
+      limite: pagination.limite,
+      pages: Math.ceil(total / pagination.limite),
+      enAttente: aInviter.length, // courriels jamais invités et pas encore actifs (toute la base)
     });
-    // invite = ce parent (ou un homonyme par courriel) a déjà reçu un lien
-    const invitParEmail = new Set(parents.filter((p) => p._count.magicLinks > 0).map((p) => p.email));
-    res.json(parents.map((p) => ({ ...p, invite: invitParEmail.has(p.email) })));
   } catch (err) {
     console.error('parents GET error:', err);
     res.status(500).json({ error: 'Erreur serveur' });
@@ -442,34 +590,45 @@ router.get('/parents', ...adminOnly, async (req, res) => {
 
 // POST /api/admin/parents/invite-pending — envoie une invitation à chaque COURRIEL
 // jamais invité (et pas encore actif). Un seul envoi par courriel.
+// L'envoi se fait en tâche de fond (services/invitations.js) :
+// - petit lot (moins de SEUIL_ARRIERE_PLAN) : la route attend la fin → 200 avec le
+//   compte final, comme avant ({ ok, envoyees, echecs }) ;
+// - au-delà : 202 tout de suite avec enCours:true ; `envoyees` / `echecs` sont alors
+//   les comptes À CET INSTANT ; la suite se lit par GET /parents/invitations/:tacheId.
+// Une seule tâche à la fois : un second appel pendant l'envoi renvoie la tâche en cours.
 router.post('/parents/invite-pending', ...adminOnly, async (req, res) => {
   try {
-    const parents = await prisma.parent.findMany({ include: { _count: { select: { magicLinks: true } } } });
-    const parEmail = new Map(); // email -> { parentId, invite, actif }
-    for (const p of parents) {
-      const e = parEmail.get(p.email) || { parentId: p.id, invite: false, actif: false };
-      if (p._count.magicLinks > 0) e.invite = true;
-      if (p.compteActif) e.actif = true;
-      parEmail.set(p.email, e);
+    const aInviter = await courrielsAInviter();
+    if (!aInviter.length) {
+      return res.json({ ok: true, envoyees: 0, echecs: 0, total: 0, enCours: false, tacheId: null });
     }
-    let envoyees = 0, echecs = 0;
-    for (const [email, info] of parEmail) {
-      if (info.invite || info.actif) continue; // déjà invité ou déjà connecté
-      const { jeton, tokenHash } = genererJeton();
-      const link = await prisma.magicLink.create({ data: { parentId: info.parentId, expiresAt: new Date(Date.now() + LIEN_ACCUEIL_TTL_MS), tokenHash } });
-      try { await sendInvitation(email, jeton); envoyees++; }
-      catch (e) {
-        echecs++; console.error('invite-pending SMTP:', e.message);
-        // Rollback : sans courriel envoyé, on retire le lien pour que le parent
-        // reste « à inviter » (sinon il serait marqué « invité » sans jamais rien recevoir).
-        await prisma.magicLink.delete({ where: { id: link.id } }).catch(() => {});
-      }
+    const { tache, fin, dejaEnCours } = lancerInvitations(aInviter);
+    if (!dejaEnCours) {
+      // Trace écrite à la fin de l'envoi, que la réponse soit déjà partie ou non.
+      fin.then((f) => tracer(req, 'INVITATIONS_ENVOYEES', 'Parent', null, { total: f.total, envoyees: f.envoyees, echecs: f.echecs }));
     }
-    res.json({ ok: true, envoyees, echecs });
+    if (!dejaEnCours && tache.total < SEUIL_ARRIERE_PLAN) {
+      const f = await fin;
+      return res.json({ ok: true, envoyees: f.envoyees, echecs: f.echecs, total: f.total, enCours: false, tacheId: f.tacheId });
+    }
+    res.status(202).json({
+      ok: true, envoyees: tache.envoyees, echecs: tache.echecs, total: tache.total,
+      enCours: true, tacheId: tache.tacheId, dejaEnCours,
+    });
   } catch (err) {
     console.error('invite-pending error:', err);
     res.status(500).json({ error: 'Erreur serveur' });
   }
+});
+
+// GET /api/admin/parents/invitations/:tacheId — progression d'un envoi en lot.
+// { tacheId, statut: EN_COURS|TERMINEE, total, envoyees, echecs, creeAt, termineAt }
+// 404 si la tâche est inconnue : terminée depuis plus d'une heure, ou API redémarrée
+// (l'état est en mémoire du processus).
+router.get('/parents/invitations/:tacheId', ...adminOnly, (req, res) => {
+  const tache = lireTache(req.params.tacheId);
+  if (!tache) return res.status(404).json({ error: 'Envoi introuvable (terminé depuis longtemps, ou serveur redémarré).' });
+  res.json(tache);
 });
 
 // POST /api/admin/parents/:id/resend-link — renvoyer un lien magique
@@ -489,6 +648,7 @@ router.post('/parents/:id/resend-link', ...adminOnly, async (req, res) => {
       await prisma.magicLink.delete({ where: { id: link.id } }).catch(() => {});
       return res.status(502).json({ error: 'Courriel non envoyé — SMTP non configuré ? Aucun lien créé.' });
     }
+    await tracer(req, 'INVITATION_RENVOYEE', 'Parent', parent.id);
     res.json({ ok: true, message: `Lien envoyé à ${parent.email}.` });
   } catch (err) {
     console.error('resend-link error:', err);
@@ -496,7 +656,9 @@ router.post('/parents/:id/resend-link', ...adminOnly, async (req, res) => {
   }
 });
 
-// DELETE /api/admin/parents/:id — cascade manuelle (liens, push, notifications)
+// DELETE /api/admin/parents/:id — cascade manuelle (liens, push, notifications).
+// Si le même courriel a une autre ligne (autre enfant), ses abonnements push, ses
+// liens et son historique utile y sont d'abord rattachés (voir transfertsVersFratrie).
 router.delete('/parents/:id', ...adminOnly, async (req, res) => {
   try {
     if (!isId(req.params.id)) return res.status(400).json({ error: 'Id invalide' });
@@ -504,12 +666,15 @@ router.delete('/parents/:id', ...adminOnly, async (req, res) => {
     const parent = await prisma.parent.findUnique({ where: { id } });
     if (!parent) return res.status(404).json({ error: 'Parent introuvable' });
 
+    const transferts = await transfertsVersFratrie([{ id, email: parent.email }]);
     await prisma.$transaction([
+      ...transferts,
       prisma.notification.deleteMany({ where: { parentId: id } }),
       prisma.pushSubscription.deleteMany({ where: { parentId: id } }),
       prisma.magicLink.deleteMany({ where: { parentId: id } }),
       prisma.parent.delete({ where: { id } }),
     ]);
+    await tracer(req, 'PARENT_SUPPRIME', 'Parent', id, { campeurId: parent.campeurId, autreLigneConservee: transferts.length > 0 });
     res.json({ ok: true });
   } catch (err) {
     console.error('delete parent error:', err);
@@ -583,7 +748,19 @@ router.delete('/campeurs/:id', ...adminOnly, async (req, res) => {
     // APRÈS la transaction (Loi 25 : ne pas laisser de données biométriques résiduelles).
     const profils = await prisma.faceProfile.findMany({ where: { campeurId: id }, select: { fichierPath: true } });
 
+    // Gabarit facial (CompreFace) AVANT la transaction : si CompreFace ne répond pas,
+    // la suppression est mise en file et rejouée par le cycle de rétention ; si même la
+    // mise en file échoue (base injoignable), on s'arrête ici sans rien avoir supprimé,
+    // plutôt que de perdre la trace d'un gabarit encore présent (Loi 25).
+    const gabarit = await demanderSuppressionGabarit(campeur.compreFaceSubjectId);
+
+    // Parents qui ont un AUTRE enfant : leurs abonnements push, liens et historique
+    // utile sont rattachés à leur autre ligne au lieu d'être supprimés.
+    const lignesParents = await prisma.parent.findMany({ where: { campeurId: id }, select: { id: true, email: true } });
+    const transferts = await transfertsVersFratrie(lignesParents);
+
     await prisma.$transaction([
+      ...transferts,
       prisma.notification.deleteMany({ where: { parent: { campeurId: id } } }),
       prisma.pushSubscription.deleteMany({ where: { parent: { campeurId: id } } }),
       prisma.magicLink.deleteMany({ where: { parent: { campeurId: id } } }),
@@ -597,11 +774,12 @@ router.delete('/campeurs/:id', ...adminOnly, async (req, res) => {
       if (p.fichierPath) fs.promises.unlink(p.fichierPath).catch(() => {});
     }
 
-    // Nettoyage CompreFace (best effort — la DB reste cohérente même si ça échoue)
-    if (campeur.compreFaceSubjectId) {
-      compreface.supprimerSujet(campeur.compreFaceSubjectId).catch(() => {});
-    }
-    res.json({ ok: true });
+    await tracer(req, 'CAMPEUR_SUPPRIME', 'Campeur', id, {
+      semaineId: campeur.semaineId, parentsSupprimes: lignesParents.length, profilsSupprimes: profils.length,
+      gabaritSupprime: gabarit.supprime, gabaritEnFile: gabarit.enFile,
+    });
+    // `gabarit` est un ajout : { supprime, enFile } (enFile = CompreFace injoignable, rejeu automatique).
+    res.json({ ok: true, gabarit });
   } catch (err) {
     console.error('delete campeur error:', err);
     res.status(500).json({ error: 'Erreur serveur' });
@@ -709,6 +887,9 @@ router.post('/enroll-campeurs', ...adminOnly, async (req, res) => {
       }
     }
 
+    await tracer(req, 'ENROLEMENT_FACIAL', 'Campeur', null, {
+      semaineId: s.id, demandes: eligibles.length, enroles, imagesAjoutees, erreurs: erreurs.length,
+    });
     res.json({ ok: true, enroles, imagesAjoutees, erreurs });
   } catch (err) {
     console.error('enroll-campeurs error:', err);
@@ -730,13 +911,19 @@ function parseIds(body) {
 
 // GET /api/admin/photos?semaineId=<id|none>&statut=<PENDING|APPROVED|REJECTED>
 // Liste les photos pour la gestion admin (filtrable par semaine et statut).
+// Filtre facultatif ?iaErreur=1 : seulement les photos dont l'analyse a échoué.
+// Sans pagination : les 500 plus récentes → { photos, total, tronque } (forme d'origine).
+// Avec ?page= et/ou ?limite= (défaut 100, max 200) : mêmes clés + { page, limite, pages } ;
+// `tronque` vaut alors « il reste des pages après celle-ci ».
 router.get('/photos', ...adminOnly, async (req, res) => {
   try {
     const where = {};
     if (req.query.semaineId === 'none') where.semaineId = null;
     else if (req.query.semaineId && isId(req.query.semaineId)) where.semaineId = Number(req.query.semaineId);
     if (['PENDING', 'APPROVED', 'REJECTED'].includes(req.query.statut)) where.statut = req.query.statut;
+    if (req.query.iaErreur === '1' || req.query.iaErreur === 'true') where.iaErreur = { not: null };
 
+    const pagination = lirePagination(req.query);
     const [photos, total] = await Promise.all([
       prisma.photo.findMany({
         where,
@@ -744,12 +931,18 @@ router.get('/photos', ...adminOnly, async (req, res) => {
           semaine: { select: { id: true, nom: true } },
           tags: { include: { campeur: { select: { prenom: true, nom: true } } } },
         },
-        orderBy: { uploadedAt: 'desc' },
-        take: 500,
+        // id en second critère : ordre stable d'une page à l'autre
+        orderBy: pagination ? [{ uploadedAt: 'desc' }, { id: 'desc' }] : { uploadedAt: 'desc' },
+        ...(pagination ? { skip: pagination.skip, take: pagination.limite } : { take: 500 }),
       }),
       prisma.photo.count({ where }),
     ]);
-    res.json({ photos, total, tronque: total > photos.length });
+    if (!pagination) return res.json({ photos, total, tronque: total > photos.length });
+    res.json({
+      photos, total,
+      tronque: pagination.skip + photos.length < total,
+      page: pagination.page, limite: pagination.limite, pages: Math.ceil(total / pagination.limite),
+    });
   } catch (err) {
     console.error('admin photos list error:', err);
     res.status(500).json({ error: 'Erreur serveur' });
@@ -840,9 +1033,87 @@ router.post('/photos/delete', ...adminOnly, async (req, res) => {
       }
       if (p.thumbnailPath) fs.promises.unlink(p.thumbnailPath).catch(() => {});
     }
+    await tracer(req, 'PHOTOS_SUPPRIMEES', 'Photo', photos.length === 1 ? photos[0].id : null, {
+      nombre: photos.length, ids: photos.map((p) => p.id),
+    });
     res.json({ ok: true, supprimees: photos.length });
   } catch (err) {
     console.error('admin photos delete error:', err);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Signalements (photos signalées par les parents)
+// ---------------------------------------------------------------------------
+
+const STATUTS_SIGNALEMENT = ['OUVERT', 'TRAITE', 'REJETE'];
+
+// GET /api/admin/signalements?statut=<OUVERT|TRAITE|REJETE>
+// → { signalements, total } ; chaque signalement porte sa photo (avec les enfants
+// étiquetés) et le parent qui l'a fait (null si son compte a été supprimé).
+// Sans pagination : les 200 plus récents. Avec ?page= / ?limite= : + { page, limite, pages }.
+router.get('/signalements', ...adminOnly, async (req, res) => {
+  try {
+    const where = {};
+    if (req.query.statut !== undefined) {
+      if (!STATUTS_SIGNALEMENT.includes(req.query.statut)) return res.status(400).json({ error: 'Statut invalide.' });
+      where.statut = req.query.statut;
+    }
+    const pagination = lirePagination(req.query);
+    const [signalements, total] = await Promise.all([
+      prisma.signalement.findMany({
+        where,
+        include: {
+          parent: { select: { id: true, prenom: true, nom: true, email: true } },
+          photo: {
+            select: {
+              id: true, statut: true, uploadedAt: true, semaineId: true,
+              tags: { select: { campeurId: true, campeur: { select: { id: true, prenom: true, nom: true } } } },
+            },
+          },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...(pagination ? { skip: pagination.skip, take: pagination.limite } : { take: 200 }),
+      }),
+      prisma.signalement.count({ where }),
+    ]);
+    if (!pagination) return res.json({ signalements, total });
+    res.json({
+      signalements, total,
+      page: pagination.page, limite: pagination.limite, pages: Math.ceil(total / pagination.limite),
+    });
+  } catch (err) {
+    console.error('signalements GET error:', err);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// PUT /api/admin/signalements/:id  { statut: 'TRAITE' | 'REJETE' }
+// Enregistre qui a tranché et quand. Un signalement déjà tranché peut être corrigé
+// (TRAITE ↔ REJETE) ; il ne peut pas être rouvert. La photo elle-même n'est PAS
+// touchée : la retirer ou corriger ses étiquettes se fait par les routes de photos.
+router.put('/signalements/:id', ...adminOnly, async (req, res) => {
+  try {
+    if (!isId(req.params.id)) return res.status(400).json({ error: 'Id invalide' });
+    const id = Number(req.params.id);
+    const statut = req.body?.statut;
+    if (statut !== 'TRAITE' && statut !== 'REJETE') return res.status(400).json({ error: 'Statut invalide : TRAITE ou REJETE.' });
+
+    const avant = await prisma.signalement.findUnique({ where: { id } });
+    if (!avant) return res.status(404).json({ error: 'Signalement introuvable' });
+
+    const signalement = await prisma.signalement.update({
+      where: { id },
+      data: { statut, traiteParId: req.user.id, traiteAt: new Date() },
+    });
+    await tracer(req, 'SIGNALEMENT_TRANCHE', 'Signalement', id, {
+      statut, ancienStatut: avant.statut, photoId: avant.photoId, motif: avant.motif,
+    });
+    res.json(signalement);
+  } catch (err) {
+    if (err.code === 'P2025') return res.status(404).json({ error: 'Signalement introuvable' });
+    console.error('signalement PUT error:', err);
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });

@@ -49,6 +49,8 @@ services:
       - PURGE_SAISON_JOURS=${PURGE_SAISON_JOURS:-}
     volumes:
       - photos_data:/data/photos
+      # Lecture seule : le tableau de bord lit le témoin LAST_SUCCESS de la sauvegarde
+      - ./backups:/backups:ro
     depends_on:
       postgres:
         condition: service_healthy
