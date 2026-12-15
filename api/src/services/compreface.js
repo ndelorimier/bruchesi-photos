@@ -9,6 +9,8 @@ const KEY = () => process.env.COMPREFACE_API_KEY;
 // la requête) laisse la promesse en attente pour toujours et gèle le worker de reconnaissance.
 const TIMEOUT_MS = 30000;        // upload + reconnaissance
 const TIMEOUT_COURT_MS = 10000;  // création / suppression de sujet
+const TIMEOUT_PING_MS = 3000;    // sonde de disponibilité
+const CODE_AUCUN_VISAGE = 28;    // code CompreFace « No face is found in the given image »
 
 async function creerSujet(nom) {
   const res = await axios.post(
@@ -43,14 +45,30 @@ async function ajouterImageBuffer(subject, buffer) {
   return res.data;
 }
 
-async function reconnaitre(imagePath, { limit = 5, detProbThreshold = 0.8 } = {}) {
+// `image` : chemin d'un fichier OU Buffer JPEG déjà en mémoire (version réduite préparée
+// par faceQueue). Les boîtes renvoyées sont en pixels DE L'IMAGE ENVOYÉE.
+async function reconnaitre(image, { limit = 5, detProbThreshold = 0.8 } = {}) {
   const form = new FormData();
-  form.append('file', fs.createReadStream(imagePath));
-  const res = await axios.post(
-    `${BASE()}/api/v1/recognition/recognize?limit=${limit}&det_prob_threshold=${detProbThreshold}`,
-    form,
-    { headers: { ...form.getHeaders(), 'x-api-key': KEY() }, timeout: TIMEOUT_MS }
-  );
+  if (Buffer.isBuffer(image)) {
+    form.append('file', image, { filename: 'photo.jpg', contentType: 'image/jpeg' });
+  } else {
+    form.append('file', fs.createReadStream(image));
+  }
+  let res;
+  try {
+    res = await axios.post(
+      `${BASE()}/api/v1/recognition/recognize?limit=${limit}&det_prob_threshold=${detProbThreshold}`,
+      form,
+      { headers: { ...form.getHeaders(), 'x-api-key': KEY() }, timeout: TIMEOUT_MS }
+    );
+  } catch (e) {
+    // CompreFace répond 400 / code 28 quand l'image ne contient aucun visage : ce n'est
+    // pas une erreur, c'est un résultat vide.
+    if (e.response && e.response.status === 400 && e.response.data && e.response.data.code === CODE_AUCUN_VISAGE) {
+      return [];
+    }
+    throw e;
+  }
   // Retourne tableau de { box, subjects: [{ subject, similarity }] }
   return res.data.result || [];
 }
@@ -62,13 +80,22 @@ async function supprimerSujet(nom) {
   );
 }
 
-// Vérifie que CompreFace répond — 'ok' | 'non-configure' | 'injoignable'
+// La clé est-elle renseignée ? (test local, aucun appel réseau)
+function estConfigure() {
+  const k = KEY();
+  return !!BASE() && !!k && !k.startsWith('set-after') && !k.startsWith('change');
+}
+
+// Vérifie que CompreFace répond — 'ok' | 'non-configure' | 'injoignable'.
+// Appel le plus léger qui valide à la fois le service et la clé : UNE entrée de la liste
+// paginée des exemples (au lieu de la liste complète des sujets).
 async function ping() {
-  if (!KEY() || KEY().startsWith('set-after') || KEY().startsWith('change')) return 'non-configure';
+  if (!estConfigure()) return 'non-configure';
   try {
-    await axios.get(`${BASE()}/api/v1/recognition/subjects`, {
+    await axios.get(`${BASE()}/api/v1/recognition/faces`, {
+      params: { page: 0, size: 1 },
       headers: { 'x-api-key': KEY() },
-      timeout: 3000,
+      timeout: TIMEOUT_PING_MS,
     });
     return 'ok';
   } catch {
@@ -76,4 +103,4 @@ async function ping() {
   }
 }
 
-module.exports = { creerSujet, ajouterImage, ajouterImageBuffer, reconnaitre, supprimerSujet, ping };
+module.exports = { creerSujet, ajouterImage, ajouterImageBuffer, reconnaitre, supprimerSujet, ping, estConfigure };
