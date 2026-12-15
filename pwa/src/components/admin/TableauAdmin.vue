@@ -1,6 +1,6 @@
 <template>
   <!-- Ordinateur et tablette : vrai tableau. -->
-  <div v-if="large" class="overflow-x-auto">
+  <div v-if="large" class="relative overflow-x-auto">
     <table class="w-full border-collapse text-left text-base" :aria-busy="busy ? 'true' : undefined">
       <caption class="sr-only">{{ legende }}</caption>
       <thead>

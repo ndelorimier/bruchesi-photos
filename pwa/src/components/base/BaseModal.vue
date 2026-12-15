@@ -90,6 +90,9 @@ function libererPage() {
   document.body.style.paddingRight = margeInitiale;
 }
 
+// Largeur maximale selon `size`.
+const LARGEURS = { sm: 'max-w-[400px]', md: 'max-w-[520px]', lg: 'max-w-[720px]' };
+
 const FOCALISABLES =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 </script>
