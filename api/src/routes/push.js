@@ -8,7 +8,10 @@ const { whereForUser } = require('../services/parentIdentity');
 router.post('/subscribe', requireAuth, requireRole('parent'), async (req, res) => {
   try {
     const { endpoint, keys } = req.body;
-    if (!endpoint || !keys?.p256dh || !keys?.auth) {
+    // Chaînes uniquement : un objet serait interprété comme opérateur Prisma.
+    if (typeof endpoint !== 'string' || !endpoint
+      || typeof keys?.p256dh !== 'string' || !keys.p256dh
+      || typeof keys?.auth !== 'string' || !keys.auth) {
       return res.status(400).json({ error: 'Données de subscription invalides' });
     }
     // L'identité parent est par courriel : rattacher l'abonnement à une ligne
@@ -23,6 +26,7 @@ router.post('/subscribe', requireAuth, requireRole('parent'), async (req, res) =
     });
     res.json({ ok: true });
   } catch (err) {
+    console.error('push subscribe error:', err.message);
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });
@@ -39,9 +43,10 @@ router.delete('/subscribe', requireAuth, requireRole('parent'), async (req, res)
     const rows = await prisma.parent.findMany({ where: whereForUser(req.user) });
     await prisma.pushSubscription.deleteMany({
       where: { endpoint, parentId: { in: rows.map(r => r.id) } },
-    }).catch(() => {});
+    }).catch((err) => { console.error('push unsubscribe: suppression échouée:', err.message); });
     res.json({ ok: true });
   } catch (err) {
+    console.error('push unsubscribe error:', err.message);
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });
