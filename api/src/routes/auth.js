@@ -3,46 +3,67 @@ const prisma = require('../db');
 const jwt = require('jsonwebtoken');
 const { sendMagicLink } = require('../services/email');
 const rateLimit = require('../middleware/rateLimit');
+const { genererJeton, hacherJeton } = require('../middleware/auth');
 
 const magicLinkLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, message: 'Trop de demandes de lien. Réessayez dans 15 minutes.' });
-// /verify : les jetons (cuid) sont infalsifiables en pratique, mais on freine quand
+// /verify : les jetons (256 bits aléatoires) sont infalsifiables, mais on freine quand
 // même l'énumération. Généreux pour l'usage légitime (reclics, 2e appareil).
 const verifyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, message: 'Trop de tentatives. Réessayez dans quelques minutes.' });
 
 // Lien de connexion self-service : 24 h (tolérant aux délais de réception du courriel).
 // Les liens d'accueil (import CSV / renvoi admin) gardent une durée longue, voir admin.js.
+// Ces deux durées sont annoncées telles quelles dans services/email.js : les garder alignées.
 const LOGIN_LINK_TTL_MS = 24 * 60 * 60 * 1000; // 24 heures
 // Fenêtre de réutilisation après la 1re utilisation : permet de configurer un 2e appareil
 // dans la foulée, sans laisser un lien transféré réutilisable pendant des jours.
 const REUSE_WINDOW_MS = 60 * 60 * 1000; // 1 heure
-// Durée de session parent : 7 jours (un seul clic couvre la semaine ; reste court face à
-// l'absence de révocation côté serveur — voir revue sécurité).
+// Durée de session parent : 7 jours (un seul clic couvre la semaine).
 const PARENT_SESSION = '7d';
+
+const REPONSE_LIEN = { message: 'Si ce courriel est enregistré, un lien vous a été envoyé.' };
+
+// Création du lien + envoi du courriel, APRÈS la réponse HTTP : le délai de réponse
+// est ainsi le même que le compte existe ou non, et un échec (base ou SMTP) est
+// journalisé sans jamais remonter au client.
+async function creerEtEnvoyerLien(parent) {
+  try {
+    const { jeton, tokenHash } = genererJeton();
+    const expiresAt = new Date(Date.now() + LOGIN_LINK_TTL_MS);
+    const link = await prisma.magicLink.create({ data: { parentId: parent.id, expiresAt, tokenHash } });
+    try {
+      await sendMagicLink(parent.email, jeton);
+    } catch (err) {
+      console.error('magic-link SMTP error:', err?.message || err);
+      // Sans courriel, le lien est inutilisable : on ne le laisse pas en base.
+      await prisma.magicLink.delete({ where: { id: link.id } }).catch(() => {});
+    }
+  } catch (err) {
+    console.error('magic-link error (après réponse):', err);
+  }
+}
 
 // POST /api/auth/magic-link  { email }
 router.post('/magic-link', magicLinkLimiter, async (req, res) => {
   try {
-    const { email } = req.body;
-    if (!email) return res.status(400).json({ error: 'Email requis' });
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!email) return res.status(400).json({ error: 'Courriel requis' });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return res.status(400).json({ error: 'Email invalide' });
+      return res.status(400).json({ error: 'Courriel invalide' });
     }
 
-    const parents = await prisma.parent.findMany({ where: { email } });
-    if (!parents.length) {
-      // Réponse identique pour ne pas révéler si l'email existe
-      return res.json({ message: 'Si cet email est enregistré, un lien vous a été envoyé.' });
-    }
-
-    // Un seul magic link par email — lie au premier parent trouvé (le JWT émis à la
+    // Les courriels des parents peuvent avoir été importés avec des majuscules
+    // (import CSV) : comparaison insensible à la casse.
+    // Un seul lien par courriel — lié à la première ligne Parent (le JWT émis à la
     // vérification porte le courriel et couvre donc tous les enfants).
-    const expiresAt = new Date(Date.now() + LOGIN_LINK_TTL_MS);
-    const link = await prisma.magicLink.create({
-      data: { parentId: parents[0].id, expiresAt },
+    const parent = await prisma.parent.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+      orderBy: { id: 'asc' },
+      select: { id: true, email: true },
     });
 
-    await sendMagicLink(email, link.token);
-    res.json({ message: 'Si cet email est enregistré, un lien vous a été envoyé.' });
+    // Même réponse, au même moment, que le courriel soit connu ou non.
+    res.json(REPONSE_LIEN);
+    if (parent) creerEtEnvoyerLien(parent);
   } catch (err) {
     console.error('magic-link error:', err);
     return res.status(500).json({ error: 'Erreur serveur' });
@@ -53,9 +74,14 @@ router.post('/magic-link', magicLinkLimiter, async (req, res) => {
 router.get('/verify', verifyLimiter, async (req, res) => {
   try {
     const { token } = req.query;
-    if (!token) return res.status(400).json({ error: 'Token manquant' });
+    if (!token || typeof token !== 'string') return res.status(400).json({ error: 'Token manquant' });
 
-    const link = await prisma.magicLink.findUnique({ where: { token }, include: { parent: true } });
+    // Recherche par HACHAGE uniquement : la colonne `token` (cuid en clair, héritée,
+    // encore remplie par défaut par Prisma) n'est jamais consultée et ne valide rien.
+    const link = await prisma.magicLink.findUnique({
+      where: { tokenHash: hacherJeton(token) },
+      include: { parent: true },
+    });
     if (!link || link.expiresAt < new Date()) {
       return res.status(401).json({ error: 'Lien invalide ou expiré' });
     }

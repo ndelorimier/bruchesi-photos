@@ -4,7 +4,7 @@ const path = require('path');
 const { parse } = require('csv-parse/sync');
 const bcrypt = require('bcrypt');
 const prisma = require('../db');
-const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireAuth, requireRole, genererJeton } = require('../middleware/auth');
 const { isNonEmptyString, isEmail, isValidDate, isId } = require('../middleware/validate');
 const { sendInvitation } = require('../services/email');
 const compreface = require('../services/compreface');
@@ -285,8 +285,9 @@ router.post('/import-csv', ...adminOnly, upload.dataFile.single('file'), async (
         },
       });
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-      const link = await prisma.magicLink.create({ data: { parentId: parent.id, expiresAt } });
-      try { await sendInvitation(parent.email, link.token); }
+      const { jeton, tokenHash } = genererJeton();
+      const link = await prisma.magicLink.create({ data: { parentId: parent.id, expiresAt, tokenHash } });
+      try { await sendInvitation(parent.email, jeton); }
       catch (e) { await prisma.magicLink.delete({ where: { id: link.id } }).catch(() => {}); }
       created++;
     }
@@ -372,6 +373,8 @@ router.put('/employes/:id', ...adminOnly, async (req, res) => {
       data.passwordHash = await bcrypt.hash(password, 12);
     }
     if (!Object.keys(data).length) return res.status(400).json({ error: 'Aucun champ à mettre à jour.' });
+    // Rôle ou mot de passe modifié : les sessions ouvertes de cet employé sont fermées.
+    if (data.role !== undefined || data.passwordHash !== undefined) data.tokenVersion = { increment: 1 };
 
     const employe = await prisma.employe.update({ where: { id }, data });
     res.json({ id: employe.id, email: employe.email, prenom: employe.prenom, nom: employe.nom, role: employe.role });
@@ -452,8 +455,9 @@ router.post('/parents/invite-pending', ...adminOnly, async (req, res) => {
     let envoyees = 0, echecs = 0;
     for (const [email, info] of parEmail) {
       if (info.invite || info.actif) continue; // déjà invité ou déjà connecté
-      const link = await prisma.magicLink.create({ data: { parentId: info.parentId, expiresAt: new Date(Date.now() + LIEN_ACCUEIL_TTL_MS) } });
-      try { await sendInvitation(email, link.token); envoyees++; }
+      const { jeton, tokenHash } = genererJeton();
+      const link = await prisma.magicLink.create({ data: { parentId: info.parentId, expiresAt: new Date(Date.now() + LIEN_ACCUEIL_TTL_MS), tokenHash } });
+      try { await sendInvitation(email, jeton); envoyees++; }
       catch (e) {
         echecs++; console.error('invite-pending SMTP:', e.message);
         // Rollback : sans courriel envoyé, on retire le lien pour que le parent
@@ -476,9 +480,10 @@ router.post('/parents/:id/resend-link', ...adminOnly, async (req, res) => {
     if (!parent) return res.status(404).json({ error: 'Parent introuvable' });
 
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    const link = await prisma.magicLink.create({ data: { parentId: parent.id, expiresAt } });
+    const { jeton, tokenHash } = genererJeton();
+    const link = await prisma.magicLink.create({ data: { parentId: parent.id, expiresAt, tokenHash } });
     try {
-      await sendInvitation(parent.email, link.token);
+      await sendInvitation(parent.email, jeton);
     } catch (err) {
       console.error('resend-link SMTP error:', err.message);
       await prisma.magicLink.delete({ where: { id: link.id } }).catch(() => {});

@@ -80,6 +80,13 @@ function etapesParent() {
   </table>`;
 }
 
+// Durées et règle de réutilisation annoncées ci-dessous = comportement réel du code :
+// - lien d'accueil : 7 jours (admin.js, LIEN_ACCUEIL_TTL_MS) ;
+// - lien de connexion : 24 heures (routes/auth.js, LOGIN_LINK_TTL_MS) ;
+// - les deux restent utilisables 1 heure après la première utilisation (REUSE_WINDOW_MS) ;
+// - lien de réinitialisation : 24 heures, usage unique (routes/employes.js, RESET_TTL_MS).
+// Si une de ces constantes change, corriger le texte ici.
+
 // Invitation initiale (envoyée par l'admin) — accueil complet avec étapes + confidentialité.
 async function sendInvitation(email, token) {
   const url = `${process.env.APP_URL}/auth/verify?token=${token}`;
@@ -95,7 +102,10 @@ async function sendInvitation(email, token) {
         pour suivre les photos de votre enfant durant son séjour. Cliquez ci-dessous pour activer votre accès :
       </p>
       ${btn(url, 'Accéder à Bruchési Photos')}
-      <p style="margin:0;font-size:12px;color:#9ca3af;text-align:center;">Ce lien est personnel et à usage unique (valable 7 jours).</p>
+      <p style="margin:0;font-size:12px;color:#9ca3af;text-align:center;">
+        Ce lien est personnel et valable 7 jours. Après sa première utilisation, il reste utilisable
+        pendant 1 heure (pour un deuxième appareil) ; ensuite, demandez-en un nouveau depuis la page de connexion.
+      </p>
       ${etapesParent()}
       ${encadreConfidentialite()}
     `),
@@ -117,7 +127,8 @@ async function sendMagicLink(email, token) {
       </p>
       ${btn(url, 'Accéder à mes photos')}
       <p style="margin:0;font-size:12px;color:#9ca3af;text-align:center;">
-        Lien à usage unique. S'il a expiré, demandez-en un nouveau depuis la page de connexion.
+        Ce lien est valable 24 heures. Après sa première utilisation, il reste utilisable pendant 1 heure
+        (pour un deuxième appareil) ; ensuite, demandez-en un nouveau depuis la page de connexion.
       </p>
       ${encadreConfidentialite()}
     `),
@@ -138,7 +149,7 @@ async function sendPasswordReset(email, token) {
       </p>
       ${btn(url, 'Choisir un nouveau mot de passe')}
       <p style="margin:0;font-size:12px;color:#9ca3af;text-align:center;">
-        Lien valable 1 heure et à usage unique. Si vous n'êtes pas à l'origine de cette demande, ignorez ce courriel.
+        Lien valable 24 heures et à usage unique. Si vous n'êtes pas à l'origine de cette demande, ignorez ce courriel.
       </p>
     `),
   });
