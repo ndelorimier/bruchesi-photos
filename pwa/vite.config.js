@@ -17,8 +17,8 @@ export default defineConfig(({ mode }) => {
           short_name: 'Bruchési',
           description: 'Photos de votre enfant au camp Bruchési',
           lang: 'fr',
-          theme_color: '#EB7F3D',
-          background_color: '#ffffff',
+          theme_color: '#14233A',
+          background_color: '#F4EDE0',
           display: 'standalone',
           orientation: 'portrait',
           scope: '/',
@@ -30,7 +30,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
           importScripts: ['/push-sw.js'],
           // Pas de runtimeCaching sur /api : la galerie (noms d'enfants) ne doit
           // JAMAIS rester dans le cache du service worker après déconnexion.

@@ -4,6 +4,10 @@ import axios from 'axios';
 import App from './App.vue';
 import router from './router';
 import { useAuthStore } from './stores/auth';
+// Polices hébergées avec l'application : aucun appel à Google Fonts
+// (la politique de confidentialité promet qu'aucune donnée ne part chez Google).
+import '@fontsource/anton/400.css';
+import '@fontsource-variable/red-hat-display/wght.css';
 import './style.css';
 
 // En build natif (mode capacitor), VITE_API_URL = l'ORIGINE de l'API
