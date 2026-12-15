@@ -1,159 +1,173 @@
 <template>
-  <div class="min-h-screen bg-creme text-gray-900 pb-24">
-    <!-- En-tête -->
-    <div class="bg-gradient-to-b from-brand-500 to-brand-600 px-5 pt-8 pb-7 text-center">
-      <div class="inline-block bg-white rounded-xl px-4 py-2 mb-3">
-        <img src="/logo-campbru.png" alt="Camp Bruchési" class="h-12 w-auto" />
-      </div>
-      <h1 class="text-2xl font-extrabold">Guide de l'équipe</h1>
-      <p class="text-white/90 text-sm mt-1">Tout ce qu'il faut savoir pour utiliser Bruchési Photos</p>
-    </div>
+  <div class="text-encre">
+    <PageHeader variant="encre" eyebrow="Équipe" title="Guide de l'équipe">Tout ce qu'il faut savoir pour utiliser Bruchési Photos.</PageHeader>
 
-    <div class="max-w-2xl mx-auto p-4 space-y-4">
-      <!-- Vue d'ensemble -->
-      <div class="bg-white border border-gray-200 shadow-sm rounded-xl p-4 text-sm text-gray-700 leading-relaxed">
-        <p class="font-semibold text-gray-900 mb-1">📋 En bref</p>
-        Le déroulement habituel : <span class="text-brand-400">créer la semaine</span> →
-        <span class="text-brand-400">importer les enfants</span> →
-        <span class="text-brand-400">inviter les parents</span> →
-        <span class="text-brand-400">ajouter les photos</span> →
-        <span class="text-brand-400">identifier les enfants</span> →
-        <span class="text-brand-400">approuver</span>. Les parents reçoivent alors les photos de leur enfant.
-      </div>
-
-      <!-- Rôles -->
-      <div class="bg-white border border-gray-200 shadow-sm rounded-xl p-4 space-y-2 text-sm">
-        <p class="font-semibold">👥 Qui peut faire quoi ?</p>
-        <ul class="space-y-1 text-gray-700">
-          <li><span class="role role-admin">Admin</span> tout : semaines, enfants, parents, équipe, correction des photos.</li>
-          <li><span class="role role-appro">Approbateur</span> identifie et approuve les photos, + tout ce que fait le photographe.</li>
-          <li><span class="role role-photo">Photographe</span> ajoute des photos et enrôle les visages (Selfie Station).</li>
-        </ul>
-      </div>
-
-      <!-- Étapes -->
-      <section v-for="(e, i) in etapes" :key="i" class="bg-white border border-gray-200 shadow-sm rounded-xl p-4 space-y-2">
-        <div class="flex items-center gap-3">
-          <span class="num">{{ i + 1 }}</span>
-          <h2 class="font-bold flex-1">{{ e.titre }}</h2>
-          <span class="role" :class="e.roleCls">{{ e.role }}</span>
-        </div>
-        <ol class="list-decimal pl-8 space-y-1.5 text-sm text-gray-700 leading-relaxed">
-          <li v-for="(p, j) in e.points" :key="j" v-html="p"></li>
+    <div class="mx-auto flex max-w-2xl flex-col gap-8 px-6 pt-6">
+      <section aria-labelledby="titre-bref">
+        <h2 id="titre-bref" class="titre-section m-0">En bref</h2>
+        <ol class="m-0 mt-3 flex list-none flex-wrap items-center gap-x-2 gap-y-2 p-0 text-[15px] font-bold">
+          <li v-for="(e, i) in deroulement" :key="e" class="inline-flex items-center gap-2">
+            <BaseIcon v-if="i" name="fleche-droite" :size="16" stroke-width="2.4" />{{ e }}
+          </li>
         </ol>
-        <p v-if="e.astuce" class="text-xs text-brand-800 bg-brand-50 border border-brand-200 rounded-lg px-3 py-2">
-          💡 {{ e.astuce }}
-        </p>
+        <p class="mb-0 mt-3 text-base leading-normal">Les parents reçoivent alors les photos de leur enfant.</p>
       </section>
 
-      <div class="bg-white border border-gray-200 shadow-sm rounded-xl p-4 text-sm text-gray-500 text-center">
-        Une question ? Contacte l'administrateur (ndelorimier@campbruchesi.ca).
-      </div>
+      <section aria-labelledby="titre-roles">
+        <h2 id="titre-roles" class="titre-section m-0">Qui peut faire quoi ?</h2>
+        <dl class="m-0 mt-3 flex flex-col gap-3">
+          <div v-for="r in roles" :key="r.nom" class="flex flex-col items-start gap-1.5">
+            <dt><StatusBadge :tone="TONS[r.nom]" size="md" :label="r.nom" /></dt>
+            <dd class="m-0 text-base leading-normal">{{ r.texte }}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section aria-labelledby="titre-etapes">
+        <h2 id="titre-etapes" class="titre-section m-0">Étape par étape</h2>
+        <ol class="m-0 list-none p-0">
+          <li v-for="(e, i) in etapes" :key="e.titre" class="border-b border-encre/30 py-5 last:border-b-0">
+            <div class="flex items-start gap-3">
+              <span aria-hidden="true" class="w-7 shrink-0 text-xl font-extrabold leading-tight text-feu-texte">{{ i + 1 }}</span>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <h3 class="m-0 text-lg font-extrabold leading-tight tracking-titre">{{ e.titre }}</h3>
+                  <StatusBadge :tone="TONS[e.role]" :label="e.role" />
+                </div>
+                <ul class="m-0 mt-2.5 flex list-disc flex-col gap-1.5 pl-5 text-base leading-normal">
+                  <li v-for="(p, j) in e.points" :key="j">
+                    <template v-for="(morceau, k) in p.split('**')" :key="k"><strong v-if="k % 2" class="font-extrabold">{{ morceau }}</strong><template v-else>{{ morceau }}</template></template>
+                  </li>
+                </ul>
+                <p v-if="e.astuce" class="m-0 mt-3 flex items-start gap-2 rounded-vignette bg-ciel px-3 py-2.5 text-[15px] font-medium leading-snug">
+                  <BaseIcon name="info" :size="20" /> <span>{{ e.astuce }}</span>
+                </p>
+                <BaseButton v-if="e.lien" variant="lien" size="sm" icon-end="fleche-droite" :to="e.lien.to">{{ e.lien.texte }}</BaseButton>
+              </div>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <BaseCard tone="sable">
+        <p class="m-0 text-base leading-normal">Une question ? Écris à l'administrateur : <a class="font-bold text-encre underline underline-offset-4 [overflow-wrap:anywhere]" href="mailto:ndelorimier@campbruchesi.ca">ndelorimier@campbruchesi.ca</a></p>
+      </BaseCard>
     </div>
   </div>
 </template>
 
 <script setup>
-const A = 'role-admin', AP = 'role-appro', T = 'role-photo';
+import BaseButton from '../components/base/BaseButton.vue';
+import BaseCard from '../components/base/BaseCard.vue';
+import BaseIcon from '../components/base/BaseIcon.vue';
+import PageHeader from '../components/base/PageHeader.vue';
+import StatusBadge from '../components/base/StatusBadge.vue';
+
+const TONS = { Admin: 'accent', Approbateur: 'info', Photographe: 'neutre', Tous: 'neutre' };
+
+const deroulement = ['Créer la semaine', 'Importer les enfants', 'Inviter les parents', 'Envoyer les photos', 'Identifier les enfants', 'Approuver'];
+
+const roles = [
+  { nom: 'Admin', texte: 'Tout : semaines, enfants, parents, équipe, correction des photos.' },
+  { nom: 'Approbateur', texte: 'Identifie et approuve les photos, et fait tout ce que fait le photographe.' },
+  { nom: 'Photographe', texte: 'Envoie des photos et enregistre les visages (station selfie).' },
+];
+
+// `**texte**` : gras. Les libellés cités sont ceux des écrans ; à mettre à jour avec eux.
 const etapes = [
   {
-    titre: 'Se connecter', role: 'Tous', roleCls: T,
+    titre: 'Se connecter', role: 'Tous',
     points: [
-      'Ouvre <b>photobruchesi.ca</b> sur ton téléphone ou ordinateur.',
-      'Sur l\'écran de connexion, choisis <b>« Accès employé / admin »</b>.',
-      'Entre ton courriel et ton mot de passe. Mot de passe oublié ? Utilise le lien sous le formulaire.',
+      'Ouvre **photobruchesi.ca** sur ton téléphone ou ton ordinateur, ou l\'application de l\'équipe.',
+      'Sur le site, choisis **Je fais partie de l\'équipe**.',
+      'Entre ton courriel et ton mot de passe. Mot de passe oublié ? Utilise le lien du formulaire.',
     ],
-    astuce: 'Ajoute le site à ton écran d\'accueil (menu du navigateur → « Ajouter à l\'écran d\'accueil ») pour l\'ouvrir comme une appli.',
+    astuce: 'Ajoute le site à ton écran d\'accueil (menu du navigateur, « Ajouter à l\'écran d\'accueil ») pour l\'ouvrir comme une application.',
   },
   {
-    titre: 'Créer une semaine de camp', role: 'Admin', roleCls: A,
+    titre: 'Créer une semaine de camp', role: 'Admin',
     points: [
-      'Va dans <b>⚙️ Administration → 📅 Semaines</b>.',
-      'Dans « Créer une semaine », donne un <b>nom</b> (ex. « Semaine 1 ») et choisis les <b>dates de début et de fin</b>.',
-      'Clique sur <b>Créer la semaine</b>. Elle apparaît dans la liste au-dessus (modifiable ✏️ ou supprimable 🗑️).',
+      'Va dans **Plus**, **Administration**, **Semaines**.',
+      'Touche **Créer une semaine**, donne un **nom** (par exemple « Semaine 1 ») et choisis les **dates de début et de fin**.',
+      'Enregistre. La semaine apparaît dans la liste, où tu peux la modifier ou la supprimer.',
     ],
     astuce: 'Crée les semaines avant d\'importer les enfants : chaque enfant doit être rattaché à une semaine.',
   },
   {
-    titre: 'Importer les enfants', role: 'Admin', roleCls: A,
+    titre: 'Importer les enfants', role: 'Admin',
     points: [
-      'Va dans <b>⚙️ Administration → 🏕️ Campeurs</b>.',
-      'Choisis la <b>semaine</b>, puis dépose le fichier <b>.xlsx exporté de CampBrain</b> (« Camper Applications »).',
-      'Vérifie l\'aperçu (enfants + parents détectés, doublons ignorés), puis confirme l\'import.',
-      'Pour ajouter un enfant à la main : remplis « Ajouter un enfant » (prénom, nom, semaine, courriels des parents).',
+      'Va dans **Plus**, **Administration**, **Campeurs**.',
+      'Choisis la **semaine**, puis dépose le fichier **.xlsx exporté de CampBrain** (« Camper Applications »).',
+      'Vérifie l\'aperçu (enfants et parents détectés, doublons ignorés), puis confirme l\'import.',
+      'Tu peux aussi ajouter un enfant à la main : prénom, nom, semaine, courriels des parents.',
     ],
-    astuce: 'L\'import n\'envoie AUCUN courriel aux parents : l\'invitation se fait séparément (étape suivante). Un parent avec plusieurs enfants n\'est jamais dupliqué.',
+    astuce: 'L\'import n\'envoie aucun courriel aux parents : l\'invitation se fait séparément, à l\'étape suivante. Un parent avec plusieurs enfants n\'est jamais dupliqué.',
   },
   {
-    titre: 'Inviter les parents', role: 'Admin', roleCls: A,
+    titre: 'Inviter les parents', role: 'Admin',
     points: [
-      'Va dans <b>⚙️ Administration → 👪 Parents</b>.',
-      'Le bandeau orange indique combien de parents n\'ont <b>jamais été invités</b> — clique <b>« Envoyer les invitations »</b>.',
+      'Va dans **Plus**, **Administration**, **Parents**.',
+      'L\'écran indique combien de parents n\'ont **jamais été invités**. Envoie-leur les invitations d\'un coup.',
       'Chaque parent reçoit un courriel avec un lien d\'accès personnel et les étapes à suivre.',
-      'Besoin de renvoyer un lien à un parent précis ? Bouton <b>« ✉️ Renvoyer le lien »</b> sur sa fiche.',
+      'Un parent a perdu son lien ? Renvoie-le depuis sa fiche.',
     ],
-    astuce: 'Les statuts (🟢 Actif / ⚪ Jamais connecté / ✉️ Invité / 🔐 Reco consentie) t\'aident à suivre qui a activé son compte.',
+    astuce: 'L\'état affiché pour chaque parent (actif, jamais connecté, invité, reconnaissance consentie) t\'aide à suivre qui a activé son compte.',
   },
   {
-    titre: 'Ajouter des photos', role: 'Tous', roleCls: T,
+    titre: 'Envoyer des photos', role: 'Tous',
     points: [
-      'Va dans <b>📤 Upload</b>.',
-      'Choisis d\'abord la <b>semaine de camp</b> (obligatoire) : les photos y seront rattachées.',
-      'Glisse-dépose ou sélectionne les photos (JPG/PNG), puis clique <b>Uploader</b>.',
-      'Les photos partent en <b>file d\'approbation</b> — elles ne sont PAS encore visibles par les parents.',
+      'Va dans **Envoyer**.',
+      'Choisis d\'abord la **semaine de camp** (obligatoire) : les photos y seront rattachées.',
+      'Prends des photos avec **Appareil photo**, choisis-les dans la **Galerie**, ou dépose-les dans la page sur un ordinateur. Puis touche **Envoyer**.',
+      'Pas de réseau ? Touche Envoyer quand même : les photos partent au retour du réseau, si l\'application est ouverte.',
+      'Une photo en échec affiche sa raison. **Réessayer** ne renvoie que les échecs.',
+      'Les photos vont dans la **file d\'approbation** : les parents ne les voient pas encore.',
     ],
-    astuce: 'Choisir la bonne semaine est important : la reconnaissance faciale ne cherchera que parmi les enfants de cette semaine.',
+    astuce: 'La bonne semaine est importante : la reconnaissance ne cherche que parmi les enfants de cette semaine.',
+    lien: { to: '/upload', texte: 'Envoyer des photos' },
   },
   {
-    titre: 'Identifier les enfants sur les photos', role: 'Approbateur', roleCls: AP,
+    titre: 'Identifier les enfants', role: 'Approbateur',
     points: [
-      'Va dans <b>✅ Approbation</b>. Chaque photo en attente s\'affiche avec sa semaine.',
-      'Si la reconnaissance faciale est active, les enfants reconnus sont <b>déjà proposés</b> — vérifie-les.',
-      'Pour ajouter un enfant : tape son nom dans <b>« Qui est sur la photo ? »</b> et sélectionne-le (limité aux enfants de la semaine).',
-      'Retire une mauvaise identification avec le <b>×</b> sur l\'étiquette.',
+      'Va dans **Approuver**. Les photos en attente passent une à la fois ; les flèches changent de photo.',
+      'Les enfants reconnus ont un **cadre plein** avec leur prénom. Vérifie-les.',
+      'Un **cadre pointillé** est un visage à nommer : touche-le, tape le nom et choisis l\'enfant (parmi ceux de la semaine).',
+      'Un visage n\'a pas de cadre ? Touche **Ajouter un enfant**.',
+      'Mauvais nom ? Touche le cadre pour le corriger, ou le nom sous la photo pour le retirer.',
     ],
-    astuce: 'Une photo sans aucun enfant identifié ne sera vue par AUCUN parent. Identifie tout le monde avant d\'approuver.',
+    astuce: 'Une photo sans enfant identifié n\'est vue par aucun parent. Identifie tout le monde avant d\'approuver.',
+    lien: { to: '/approbation', texte: 'Voir les photos à approuver' },
   },
   {
-    titre: 'Approuver ou rejeter', role: 'Approbateur', roleCls: AP,
+    titre: 'Approuver ou rejeter', role: 'Approbateur',
     points: [
-      '<b>✓ Approuver</b> : la photo devient visible par les parents des enfants identifiés, qui reçoivent une notification.',
-      '<b>✗ Rejeter</b> : la photo est écartée (floue, ratée, à ne pas diffuser).',
+      '**Approuver** : les parents des enfants identifiés voient la photo et reçoivent une notification.',
+      '**Rejeter** : la photo est écartée (floue, ratée, à ne pas diffuser).',
+      'Le bouton en haut de l\'écran approuve d\'un coup toutes les photos qui ont déjà un enfant identifié.',
     ],
-    astuce: 'Une fois approuvée, seuls les parents des enfants identifiés voient la photo — jamais les autres.',
+    astuce: 'Seuls les parents des enfants identifiés voient la photo, jamais les autres.',
   },
   {
-    titre: 'Selfie Station (enrôler les visages)', role: 'Tous', roleCls: T,
+    titre: 'Enregistrer les visages (station selfie)', role: 'Tous',
     points: [
-      'Va dans <b>🤳 Selfie</b> pour améliorer la reconnaissance automatique.',
-      'Cherche un campeur, puis prends une photo de son visage <b>ou</b> importe une photo existante.',
-      'Plus un enfant a de photos de référence nettes, mieux il sera reconnu automatiquement.',
+      'Va dans **Visages** pour améliorer la reconnaissance automatique.',
+      'Cherche un campeur, puis prends une photo de son visage **ou** importe une photo existante.',
+      'Vérifie la photo, puis touche **Garder cette photo**.',
+      'Sans consentement du parent, la photo est enregistrée mais la reconnaissance reste désactivée pour cet enfant.',
     ],
-    astuce: 'Les parents peuvent aussi envoyer une photo de référence depuis leur profil — ça compte aussi.',
+    astuce: 'Plus un enfant a de photos de référence nettes, mieux il est reconnu. Les parents peuvent aussi en envoyer une depuis leur profil.',
+    lien: { to: '/selfie-station', texte: 'Ouvrir la station selfie' },
   },
   {
-    titre: 'Corriger une erreur sur des photos', role: 'Admin', roleCls: A,
+    titre: 'Corriger une erreur sur des photos', role: 'Admin',
     points: [
-      'Va dans <b>⚙️ Administration → 🖼️ Photos</b>.',
-      'Filtre par semaine et/ou statut. Sélectionne une ou plusieurs photos (clic sur les vignettes).',
-      '<b>↪ Réassigner</b> : déplace les photos vers la bonne semaine (utile si une fournée a été mise au mauvais endroit).',
-      '<b>🗑 Supprimer</b> : efface définitivement les photos sélectionnées (retirées aussi des galeries des parents).',
+      'Va dans **Plus**, **Administration**, **Photos**.',
+      'Filtre par semaine ou par statut, puis sélectionne une ou plusieurs photos.',
+      '**Réassigner** déplace les photos vers la bonne semaine.',
+      '**Supprimer** efface définitivement les photos, aussi dans les galeries des parents.',
+      'Pour changer les enfants identifiés, ouvre la modification de la photo.',
     ],
-    astuce: 'En réassignant, les photos encore en attente sont automatiquement ré-analysées par la reconnaissance de la nouvelle semaine.',
+    astuce: 'Les photos encore en attente que tu réassignes sont analysées de nouveau avec les enfants de la nouvelle semaine.',
   },
 ];
 </script>
-
-<style scoped>
-.num {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 28px; height: 28px; border-radius: 9999px; background: #EB7F3D;
-  color: #fff; font-weight: 800; font-size: 14px; flex-shrink: 0;
-}
-.role {
-  font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 9999px; white-space: nowrap;
-}
-.role-admin { background: rgba(147, 51, 234, 0.12); color: #7e22ce; }
-.role-appro { background: rgba(22, 163, 74, 0.12); color: #15803d; }
-.role-photo { background: rgba(235, 127, 61, 0.15); color: #b85621; }
-</style>

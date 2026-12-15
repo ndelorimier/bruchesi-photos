@@ -431,13 +431,21 @@ router.post('/approve-bulk', ...approuvateurOnly, async (req, res) => {
 });
 
 // POST /api/photos/:id/reject
+// Seule une photo PENDING se rejette (409 sinon) : un rejet tardif ne retire pas une photo
+// qu'un collègue vient d'approuver. Le retrait d'une photo approuvée passe par l'administration.
 router.post('/:id/reject', ...approuvateurOnly, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    await prisma.photo.update({
-      where: { id },
+    if (!Number.isInteger(id)) return res.status(400).json({ error: 'Id invalide' });
+    const { count } = await prisma.photo.updateMany({
+      where: { id, statut: 'PENDING' },
       data: { statut: 'REJECTED', approuveParId: req.user.id, approuveAt: new Date() },
     });
+    if (!count) {
+      const photo = await prisma.photo.findUnique({ where: { id }, select: { statut: true } });
+      if (!photo) return res.status(404).json({ error: 'Photo introuvable' });
+      return res.status(409).json({ error: 'Cette photo a déjà été traitée.', statut: photo.statut });
+    }
     res.json({ ok: true });
   } catch (err) {
     console.error('reject error:', err.message);

@@ -77,6 +77,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useConfirm } from '../composables/useConfirm';
+import { useToast } from '../composables/useToast';
 import BaseIcon from './base/BaseIcon.vue';
 import BaseModal from './base/BaseModal.vue';
 
@@ -84,6 +85,7 @@ const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 const confirm = useConfirm();
+const toast = useToast();
 
 // Mêmes conditions d'affichage qu'avant la refonte : aucune barre sur une route
 // publique ni hors session. (Dans l'application native, les routes des parents
@@ -128,14 +130,23 @@ function isActive(to) {
 watch(() => route.fullPath, () => { plusOuvert.value = false; });
 
 async function demanderDeconnexion() {
+  // Photos d'enfants pas encore envoyées : elles ne restent pas sur l'appareil.
+  const { compterGardees, effacerDeLAppareil } = await import('./equipe/fileEnvoi');
+  const n = await compterGardees();
   const oui = await confirm({
     title: 'Te déconnecter ?',
     message: 'Il faudra te reconnecter pour approuver ou envoyer des photos.',
+    destructive: n > 0,
+    consequences: n ? [n > 1
+      ? `${n} photos pas encore envoyées seront effacées de cet appareil.`
+      : 'Une photo pas encore envoyée sera effacée de cet appareil.'] : [],
     confirmLabel: 'Me déconnecter',
     cancelLabel: 'Rester',
   });
   if (!oui) return;
   plusOuvert.value = false;
+  const efface = await effacerDeLAppareil();
+  if (!efface) toast.error('Les photos non envoyées n\'ont pas pu être effacées de cet appareil.');
   auth.logout();
   router.push('/login');
 }

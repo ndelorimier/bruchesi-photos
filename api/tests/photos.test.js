@@ -57,6 +57,25 @@ test('GET /api/photos/pending retourne la file d\'approbation', async () => {
   expect(res.body).toHaveLength(1);
 });
 
+test('reject : une photo en attente est rejetée, gardée par le statut', async () => {
+  const res = await auth(request(app).post('/api/photos/1/reject'));
+  expect(res.status).toBe(200);
+  expect(prisma.photo.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+    where: { id: 1, statut: 'PENDING' },
+    data: expect.objectContaining({ statut: 'REJECTED', approuveParId: 99 }),
+  }));
+});
+
+test('reject : 409 si un collègue a déjà approuvé, 404 si la photo n\'existe pas', async () => {
+  prisma.photo.updateMany.mockResolvedValue({ count: 0 });
+  prisma.photo.findUnique.mockResolvedValueOnce({ statut: 'APPROVED' }).mockResolvedValueOnce(null);
+  const deja = await auth(request(app).post('/api/photos/1/reject'));
+  expect(deja.status).toBe(409);
+  expect(deja.body.statut).toBe('APPROVED');
+  const absente = await auth(request(app).post('/api/photos/2/reject'));
+  expect(absente.status).toBe(404);
+});
+
 test('POST /api/photos/:id/approve met à jour le statut', async () => {
   prisma.photo.findUnique
     .mockResolvedValueOnce({ id: 1, statut: 'PENDING' })
