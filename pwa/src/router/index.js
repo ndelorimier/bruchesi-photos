@@ -24,6 +24,7 @@ const routes = [
       { path: 'semaines', component: () => import('../views/admin/AdminSemaines.vue') },
       { path: 'campeurs', component: () => import('../views/admin/AdminCampeurs.vue') },
       { path: 'photos', component: () => import('../views/admin/AdminPhotos.vue') },
+      { path: 'signalements', component: () => import('../views/admin/AdminSignalements.vue') },
       { path: 'parents', component: () => import('../views/admin/AdminParents.vue') },
       { path: 'equipe', component: () => import('../views/admin/AdminEquipe.vue') },
     ],
