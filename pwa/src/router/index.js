@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
+import { isStaffApp } from '../platform';
 
 const routes = [
   { path: '/login', component: () => import('../views/LoginView.vue'), meta: { public: true } },
@@ -7,11 +8,13 @@ const routes = [
   { path: '/reset-password', component: () => import('../views/ResetPassword.vue'), meta: { public: true } },
   { path: '/confidentialite', component: () => import('../views/Confidentialite.vue'), meta: { public: true } },
   { path: '/', component: () => import('../views/ParentGallery.vue'), meta: { role: 'parent' } },
+  { path: '/bienvenue', component: () => import('../views/ParentOnboarding.vue'), meta: { role: 'parent' } },
   { path: '/alertes', component: () => import('../views/ParentAlerts.vue'), meta: { role: 'parent' } },
   { path: '/profil', component: () => import('../views/ParentProfile.vue'), meta: { role: 'parent' } },
   { path: '/approbation', component: () => import('../views/ApprovalQueue.vue'), meta: { role: 'employe' } },
   { path: '/upload', component: () => import('../views/UploadView.vue'), meta: { role: 'employe' } },
   { path: '/selfie-station', component: () => import('../views/SelfieStation.vue'), meta: { role: 'employe' } },
+  { path: '/guide', component: () => import('../views/GuideEmployes.vue'), meta: { role: 'employe' } },
   {
     path: '/admin',
     component: () => import('../views/admin/AdminLayout.vue'),
@@ -20,6 +23,7 @@ const routes = [
       { path: '', component: () => import('../views/admin/AdminDashboard.vue') },
       { path: 'semaines', component: () => import('../views/admin/AdminSemaines.vue') },
       { path: 'campeurs', component: () => import('../views/admin/AdminCampeurs.vue') },
+      { path: 'photos', component: () => import('../views/admin/AdminPhotos.vue') },
       { path: 'parents', component: () => import('../views/admin/AdminParents.vue') },
       { path: 'equipe', component: () => import('../views/admin/AdminEquipe.vue') },
     ],
@@ -34,6 +38,12 @@ router.beforeEach((to) => {
 
   // Page publique — toujours OK
   if (to.meta.public) return true;
+
+  // App native = espace ÉQUIPE uniquement : les routes parent sont bloquées
+  // (les parents utilisent le site web). On renvoie l'employé vers son accueil.
+  if (isStaffApp() && to.meta.role === 'parent') {
+    return (user && user.type === 'employe') ? roleHome(user) : '/login';
+  }
 
   // Non connecté → login
   if (!auth.token || !user) return '/login';
@@ -57,7 +67,11 @@ router.beforeEach((to) => {
 
   // Route parent : doit être un parent
   if (required === 'parent') {
-    if (user.type === 'parent') return true;
+    if (user.type === 'parent') {
+      // Première connexion : on dirige vers le parcours d'accueil tant qu'il n'est pas passé.
+      if (to.path === '/' && !localStorage.getItem('bruchesi_onboarding_v1')) return '/bienvenue';
+      return true;
+    }
     return roleHome(user);
   }
 

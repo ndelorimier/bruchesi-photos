@@ -1,6 +1,6 @@
 <template>
   <img v-if="objUrl" :src="objUrl" v-bind="$attrs" :alt="alt" />
-  <div v-else v-bind="$attrs" class="bg-gray-800 animate-pulse"></div>
+  <div v-else v-bind="$attrs" class="bg-gray-200 animate-pulse"></div>
 </template>
 
 <script setup>

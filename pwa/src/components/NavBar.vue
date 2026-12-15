@@ -1,12 +1,13 @@
 <template>
-  <nav v-if="user" class="fixed bottom-0 inset-x-0 bg-gray-900 border-t border-gray-800 z-40">
+  <nav v-if="user" class="fixed bottom-0 inset-x-0 border-t z-40 bg-white border-gray-200"
+    style="padding-bottom: env(safe-area-inset-bottom)">
     <div class="flex justify-around items-center h-16 max-w-lg mx-auto">
       <router-link
         v-for="item in items"
         :key="item.to"
         :to="item.to"
-        class="flex flex-col items-center gap-0.5 px-2 py-1 text-gray-500 transition"
-        :class="{ 'text-blue-400': isActive(item.to) }"
+        class="flex flex-col items-center gap-0.5 px-2 py-1 transition"
+        :class="isActive(item.to) ? 'text-brand-600' : 'text-gray-400'"
       >
         <span class="text-xl leading-none">{{ item.icon }}</span>
         <span class="text-[10px]">{{ item.label }}</span>
@@ -14,7 +15,7 @@
 
       <button
         @click="logout"
-        class="flex flex-col items-center gap-0.5 px-2 py-1 text-gray-500 hover:text-red-400 transition"
+        class="flex flex-col items-center gap-0.5 px-2 py-1 transition text-gray-400 hover:text-red-500"
       >
         <span class="text-xl leading-none">🚪</span>
         <span class="text-[10px]">Quitter</span>
@@ -33,6 +34,7 @@ const route = useRoute();
 const router = useRouter();
 
 const user = computed(() => (route.meta.public ? null : auth.user));
+const parent = computed(() => auth.user?.type === 'parent');
 
 const items = computed(() => {
   const u = auth.user;
@@ -50,6 +52,7 @@ const items = computed(() => {
     { to: '/selfie-station', icon: '🤳', label: 'Selfie' },
   ];
   if (u.role === 'ADMIN') tabs.push({ to: '/admin', icon: '⚙️', label: 'Admin' });
+  tabs.push({ to: '/guide', icon: '📖', label: 'Guide' });
   return tabs;
 });
 

@@ -1,15 +1,15 @@
 <template>
   <div class="space-y-4 max-w-3xl mx-auto">
     <!-- Liste des employés -->
-    <div class="bg-gray-900 rounded-xl p-4 space-y-3">
+    <div class="bg-white border border-gray-200 shadow-sm rounded-xl p-4 space-y-3">
       <h2 class="font-semibold text-sm">Équipe <span v-if="employes" class="text-gray-500 font-normal">({{ employes.length }})</span></h2>
 
-      <div v-for="e in employes" :key="e.id" class="border border-gray-800 rounded-lg p-3 space-y-2">
+      <div v-for="e in employes" :key="e.id" class="border border-gray-200 rounded-lg p-3 space-y-2">
         <div class="flex items-center justify-between gap-2">
           <div class="min-w-0">
             <div class="text-sm font-medium truncate">
               {{ e.prenom }} {{ e.nom }}
-              <span v-if="e.id === monId" class="text-[10px] text-blue-400">(moi)</span>
+              <span v-if="e.id === monId" class="text-[10px] text-brand-600">(moi)</span>
             </div>
             <div class="text-xs text-gray-500 truncate">{{ e.email }}</div>
           </div>
@@ -19,62 +19,73 @@
           <select
             :value="e.role"
             @change="changeRole(e, $event.target.value)"
-            class="bg-gray-800 border border-gray-700 rounded-lg px-2 py-1.5 flex-1"
+            class="bg-white border border-gray-300 rounded-lg px-2 py-1.5 flex-1 text-gray-900 focus:border-brand-500"
           >
             <option value="PHOTOGRAPHE">📷 Photographe</option>
             <option value="APPROBATEUR">✅ Approbateur</option>
             <option value="ADMIN">⚙️ Admin</option>
           </select>
+          <button @click="togglePwd(e)" title="Définir un mot de passe"
+            class="bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg px-3 py-1.5">🔑</button>
           <button
             @click="remove(e)"
             :disabled="e.id === monId"
-            class="bg-gray-800 hover:bg-red-900 disabled:opacity-30 rounded-lg px-3 py-1.5"
+            class="bg-gray-100 hover:bg-red-100 text-gray-700 disabled:opacity-30 rounded-lg px-3 py-1.5"
           >🗑️</button>
+        </div>
+
+        <!-- Réinitialiser le mot de passe (le mot de passe reste visible pour pouvoir le communiquer) -->
+        <div v-if="pwdEditId === e.id" class="flex gap-2">
+          <input v-model="pwdValue" type="text" placeholder="Nouveau mot de passe (8 car. min.)"
+            class="flex-1 min-w-0 bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-brand-500" />
+          <button @click="setPwd(e)" :disabled="pwdValue.length < 8"
+            class="bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-40 rounded-lg px-3 py-2 text-xs font-semibold">Définir</button>
+          <button @click="pwdEditId = null" class="bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg px-3 py-2 text-xs">Annuler</button>
         </div>
       </div>
     </div>
 
     <!-- Créer un employé -->
-    <div class="bg-gray-900 rounded-xl p-4 space-y-3">
+    <div class="bg-white border border-gray-200 shadow-sm rounded-xl p-4 space-y-3">
       <h2 class="font-semibold text-sm">Ajouter un membre</h2>
       <div class="flex gap-2">
-        <input v-model="form.prenom" placeholder="Prénom" class="flex-1 min-w-0 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm" />
-        <input v-model="form.nom" placeholder="Nom" class="flex-1 min-w-0 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm" />
+        <input v-model="form.prenom" placeholder="Prénom" class="flex-1 min-w-0 bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-brand-500" />
+        <input v-model="form.nom" placeholder="Nom" class="flex-1 min-w-0 bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-brand-500" />
       </div>
-      <input v-model="form.email" type="email" placeholder="email@bruchesi.com" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm" />
+      <input v-model="form.email" type="email" placeholder="email@bruchesi.com" class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-brand-500" />
       <div class="flex gap-2">
-        <select v-model="form.role" class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-2 py-2 text-sm">
+        <select v-model="form.role" class="flex-1 bg-white border border-gray-300 rounded-lg px-2 py-2 text-sm text-gray-900 focus:border-brand-500">
           <option value="PHOTOGRAPHE">📷 Photographe</option>
           <option value="APPROBATEUR">✅ Approbateur</option>
           <option value="ADMIN">⚙️ Admin</option>
         </select>
-        <input v-model="form.password" type="text" placeholder="Mot de passe (8+ car.)" class="flex-1 min-w-0 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm" />
+        <input v-model="form.password" type="text" placeholder="Mot de passe (8+ car.)" class="flex-1 min-w-0 bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-brand-500" />
       </div>
       <button
         @click="create"
         :disabled="!form.email || !form.prenom || !form.nom || form.password.length < 8"
-        class="w-full bg-blue-700 hover:bg-blue-600 disabled:opacity-40 rounded-lg py-2 text-sm font-semibold"
+        class="w-full bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-40 rounded-lg py-2 text-sm font-semibold"
       >
         Créer le compte
       </button>
     </div>
 
     <!-- Mon mot de passe -->
-    <div class="bg-gray-900 rounded-xl p-4 space-y-3">
+    <div class="bg-white border border-gray-200 shadow-sm rounded-xl p-4 space-y-3">
       <h2 class="font-semibold text-sm">🔑 Changer mon mot de passe</h2>
       <input v-model="pwd.current" type="password" placeholder="Mot de passe actuel"
-        class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm" />
+        class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-brand-500" />
       <input v-model="pwd.next" type="password" placeholder="Nouveau mot de passe (8 car. min.)"
-        class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm" />
+        class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-brand-500" />
       <input v-model="pwd.confirm" type="password" placeholder="Confirmer le nouveau mot de passe"
-        class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm" />
+        class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-brand-500" />
       <button @click="changePassword"
-        class="w-full bg-indigo-700 hover:bg-indigo-600 rounded-lg py-2 text-sm font-semibold">
+        class="w-full bg-brand-500 hover:bg-brand-600 text-white rounded-lg py-2 text-sm font-semibold">
         Mettre à jour
       </button>
     </div>
 
-    <p v-if="msg" :class="msg.ok ? 'text-green-400' : 'text-red-400'" class="text-sm text-center">{{ msg.text }}</p>
+    <p v-if="msg" :class="msg.ok ? 'text-green-600' : 'text-red-600'" class="text-sm text-center">{{ msg.text }}</p>
   </div>
 </template>
 
@@ -91,6 +102,22 @@ const form = ref({ prenom: '', nom: '', email: '', role: 'PHOTOGRAPHE', password
 const pwd = ref({ current: '', next: '', confirm: '' });
 const msg = ref(null);
 
+// Admin : définir un mot de passe pour un membre (le débloque sans lien courriel)
+const pwdEditId = ref(null);
+const pwdValue = ref('');
+function togglePwd(e) { pwdEditId.value = pwdEditId.value === e.id ? null : e.id; pwdValue.value = ''; }
+async function setPwd(e) {
+  if (pwdValue.value.length < 8) return;
+  msg.value = null;
+  try {
+    await axios.put(`/api/admin/employes/${e.id}`, { password: pwdValue.value });
+    msg.value = { ok: true, text: `✓ Mot de passe défini pour ${e.prenom}. Communique-le-lui : il se connecte avec son courriel + ce mot de passe, sur tous ses appareils.` };
+    pwdEditId.value = null; pwdValue.value = '';
+  } catch (err) {
+    msg.value = { ok: false, text: err.response?.data?.error || 'Erreur lors de la mise à jour.' };
+  }
+}
+
 onMounted(load);
 
 async function load() {
@@ -98,9 +125,9 @@ async function load() {
 }
 
 function badgeRole(r) {
-  if (r === 'ADMIN') return 'bg-purple-900 text-purple-300';
-  if (r === 'APPROBATEUR') return 'bg-green-900 text-green-300';
-  return 'bg-blue-900 text-blue-300';
+  if (r === 'ADMIN') return 'bg-purple-100 text-purple-700';
+  if (r === 'APPROBATEUR') return 'bg-green-100 text-green-700';
+  return 'bg-brand-100 text-brand-700';
 }
 function libRole(r) {
   if (r === 'ADMIN') return 'Admin';

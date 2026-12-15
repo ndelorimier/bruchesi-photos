@@ -1,8 +1,8 @@
 <template>
-  <div class="min-h-screen bg-gray-950 text-white p-4 space-y-4">
-    <div class="bg-blue-900/50 rounded-xl p-4">
+  <div class="min-h-screen bg-creme text-gray-900 p-4 space-y-4">
+    <div class="bg-brand-100 rounded-xl p-4">
       <h1 class="font-bold text-lg">📸 Selfie Station</h1>
-      <p class="text-gray-400 text-sm">Semaine en cours</p>
+      <p class="text-gray-600 text-sm">Semaine en cours</p>
     </div>
 
     <input
@@ -10,18 +10,18 @@
       @input="search"
       type="text"
       placeholder="Chercher un campeur..."
-      class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-3 text-white"
+      class="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-gray-900 placeholder-gray-400"
     />
 
-    <div v-if="campeur" class="bg-gray-900 rounded-xl p-4 space-y-3">
+    <div v-if="campeur" class="bg-white border border-gray-200 shadow-sm rounded-xl p-4 space-y-3">
       <div>
         <p class="font-bold text-lg">{{ campeur.prenom }} {{ campeur.nom }}</p>
-        <p class="text-sm text-gray-400">{{ campeur.semaine?.nom }}</p>
+        <p class="text-sm text-gray-600">{{ campeur.semaine?.nom }}</p>
         <div class="flex gap-2 mt-2">
-          <span :class="hasParentPhoto ? 'text-green-400' : 'text-yellow-400'" class="text-xs">
+          <span :class="hasParentPhoto ? 'text-green-600' : 'text-amber-600'" class="text-xs">
             {{ hasParentPhoto ? '✓' : '○' }} Photo parent
           </span>
-          <span :class="hasSelfie ? 'text-green-400' : 'text-yellow-400'" class="text-xs">
+          <span :class="hasSelfie ? 'text-green-600' : 'text-amber-600'" class="text-xs">
             {{ hasSelfie ? '✓' : '○' }} Selfie station
           </span>
         </div>
@@ -29,15 +29,20 @@
       <CameraCapture @captured="enrollSelfie" />
 
       <div class="flex items-center gap-2 text-xs text-gray-500">
-        <span class="flex-1 border-t border-gray-700"></span>ou<span class="flex-1 border-t border-gray-700"></span>
+        <span class="flex-1 border-t border-gray-300"></span>ou<span class="flex-1 border-t border-gray-300"></span>
       </div>
-      <label class="block w-full border border-dashed border-gray-700 rounded-lg p-3 text-center cursor-pointer hover:border-gray-500">
+      <label class="block w-full border border-dashed border-gray-300 rounded-lg p-3 text-center cursor-pointer hover:border-gray-400">
         <input type="file" accept="image/*" class="hidden" @change="uploadSelfie" />
-        <span class="text-gray-400 text-sm">📁 Importer une photo</span>
+        <span class="text-gray-600 text-sm">📁 Importer une photo</span>
       </label>
 
-      <p v-if="success" class="text-green-400 text-sm text-center">✓ Enrôlé avec succès !</p>
-      <p v-if="error" class="text-red-400 text-sm text-center">{{ error }}</p>
+      <p v-if="success" class="text-green-600 text-sm text-center">✓ Enrôlé avec succès !</p>
+      <p v-if="error" class="text-red-600 text-sm text-center">{{ error }}</p>
+
+      <button @click="suivant" class="w-full rounded-lg py-2.5 text-sm font-semibold"
+        :class="success ? 'bg-brand-500 hover:bg-brand-600 text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'">
+        {{ success ? '➡️ Campeur suivant' : '← Autre campeur' }}
+      </button>
     </div>
 
     <div v-if="results.length && !campeur" class="space-y-2">
@@ -45,10 +50,10 @@
         v-for="c in results"
         :key="c.id"
         @click="selectCampeur(c)"
-        class="bg-gray-900 rounded-lg p-3 cursor-pointer hover:bg-gray-800"
+        class="bg-white border border-gray-200 shadow-sm rounded-lg p-3 cursor-pointer hover:bg-gray-100"
       >
         <p class="font-medium">{{ c.prenom }} {{ c.nom }}</p>
-        <p class="text-xs text-gray-400">{{ c.semaine?.nom }}</p>
+        <p class="text-xs text-gray-600">{{ c.semaine?.nom }}</p>
       </div>
     </div>
   </div>
@@ -74,7 +79,16 @@ async function search() {
   results.value = res.data;
 }
 
-function selectCampeur(c) { campeur.value = c; results.value = []; }
+function selectCampeur(c) { campeur.value = c; results.value = []; success.value = false; error.value = ''; }
+
+// Enchaîner : revenir à la recherche pour enrôler le campeur suivant (sans recharger).
+function suivant() {
+  campeur.value = null;
+  query.value = '';
+  results.value = [];
+  success.value = false;
+  error.value = '';
+}
 
 function uploadSelfie(e) {
   const f = e.target.files[0];

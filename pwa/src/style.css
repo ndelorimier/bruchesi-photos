@@ -3,4 +3,11 @@
 @tailwind utilities;
 
 * { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, sans-serif; }
+body {
+  margin: 0;
+  font-family: 'Montserrat', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+/* Titres dans la graisse Gotham-like, légèrement resserrés (charte Bruchési) */
+h1, h2, h3, .font-display { letter-spacing: -0.01em; }

@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen bg-gray-950">
+  <div class="min-h-screen bg-creme">
     <router-view class="pb-20" />
     <NavBar />
   </div>

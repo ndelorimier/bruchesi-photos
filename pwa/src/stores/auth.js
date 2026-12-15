@@ -16,6 +16,23 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function logout() {
+    // Meilleur effort : couper le push AVANT de perdre la session, sinon les
+    // notifications (avec le prénom de l'enfant) continueraient d'arriver sur
+    // cet appareil après déconnexion. fetch brut (pas axios) pour ne pas
+    // repasser par l'intercepteur 401 → logout → boucle.
+    const t = token.value;
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistration().then(async reg => {
+        const sub = await reg?.pushManager?.getSubscription();
+        if (!sub) return;
+        fetch((axios.defaults.baseURL || '') + '/api/push/subscribe', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) },
+          body: JSON.stringify({ endpoint: sub.endpoint }),
+        }).catch(() => {});
+        sub.unsubscribe().catch(() => {});
+      }).catch(() => {});
+    }
     token.value = null;
     localStorage.removeItem('token');
     delete axios.defaults.headers.common['Authorization'];

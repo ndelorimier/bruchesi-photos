@@ -1,11 +1,11 @@
 <template>
   <div class="space-y-4 max-w-3xl mx-auto">
     <!-- Liste des semaines -->
-    <div class="bg-gray-900 rounded-xl p-4 space-y-3">
+    <div class="bg-white border border-gray-200 shadow-sm rounded-xl p-4 space-y-3">
       <h2 class="font-semibold text-sm">Semaines existantes</h2>
       <p v-if="semaines && !semaines.length" class="text-xs text-gray-500">Aucune semaine créée pour l'instant.</p>
 
-      <div v-for="s in semaines" :key="s.id" class="border border-gray-800 rounded-lg p-3">
+      <div v-for="s in semaines" :key="s.id" class="border border-gray-200 rounded-lg p-3">
         <!-- Mode lecture -->
         <div v-if="editId !== s.id" class="flex items-center justify-between gap-2">
           <div>
@@ -15,57 +15,57 @@
             </div>
           </div>
           <div class="flex gap-2 shrink-0">
-            <button @click="startEdit(s)" class="text-xs bg-gray-800 hover:bg-gray-700 rounded-lg px-3 py-1.5">✏️</button>
-            <button @click="remove(s)" class="text-xs bg-gray-800 hover:bg-red-900 rounded-lg px-3 py-1.5">🗑️</button>
+            <button @click="startEdit(s)" class="text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg px-3 py-1.5">✏️</button>
+            <button @click="remove(s)" class="text-xs bg-gray-100 hover:bg-red-100 text-gray-700 rounded-lg px-3 py-1.5">🗑️</button>
           </div>
         </div>
 
         <!-- Mode édition -->
         <div v-else class="space-y-2">
-          <input v-model="editForm.nom" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm" />
+          <input v-model="editForm.nom" class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:border-brand-500" />
           <div class="flex gap-2">
-            <input type="date" v-model="editForm.dateDebut" class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm" />
-            <input type="date" v-model="editForm.dateFin" :min="editForm.dateDebut" class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm" />
+            <input type="date" v-model="editForm.dateDebut" class="flex-1 bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:border-brand-500" />
+            <input type="date" v-model="editForm.dateFin" :min="editForm.dateDebut" class="flex-1 bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:border-brand-500" />
           </div>
           <div class="flex gap-2">
-            <button @click="saveEdit(s.id)" class="flex-1 bg-blue-700 hover:bg-blue-600 rounded-lg py-1.5 text-xs font-semibold">Enregistrer</button>
-            <button @click="editId = null" class="flex-1 bg-gray-800 hover:bg-gray-700 rounded-lg py-1.5 text-xs">Annuler</button>
+            <button @click="saveEdit(s.id)" class="flex-1 bg-brand-500 hover:bg-brand-600 text-white rounded-lg py-1.5 text-xs font-semibold">Enregistrer</button>
+            <button @click="editId = null" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg py-1.5 text-xs">Annuler</button>
           </div>
         </div>
       </div>
     </div>
 
     <!-- Créer une semaine -->
-    <div class="bg-gray-900 rounded-xl p-4 space-y-3">
+    <div class="bg-white border border-gray-200 shadow-sm rounded-xl p-4 space-y-3">
       <h2 class="font-semibold text-sm">Créer une semaine</h2>
       <input
         v-model="form.nom"
         placeholder="Nom (ex: Semaine 1)"
-        class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm"
+        class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-brand-500"
       />
       <div class="flex gap-2">
         <div class="flex-1 space-y-1">
-          <label class="text-xs text-gray-400">Début</label>
-          <input type="date" v-model="form.dateDebut" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm" />
+          <label class="text-xs text-gray-500">Début</label>
+          <input type="date" v-model="form.dateDebut" class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:border-brand-500" />
         </div>
         <div class="flex-1 space-y-1">
-          <label class="text-xs text-gray-400">Fin</label>
-          <input type="date" v-model="form.dateFin" :min="form.dateDebut" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm" />
+          <label class="text-xs text-gray-500">Fin</label>
+          <input type="date" v-model="form.dateFin" :min="form.dateDebut" class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:border-brand-500" />
         </div>
       </div>
-      <p v-if="form.dateDebut && form.dateFin" class="text-xs text-blue-300 text-center">
+      <p v-if="form.dateDebut && form.dateFin" class="text-xs text-brand-600 text-center">
         📅 {{ fmtIso(form.dateDebut) }} → {{ fmtIso(form.dateFin) }} ({{ nbJours }} jour{{ nbJours > 1 ? 's' : '' }})
       </p>
       <button
         @click="create"
         :disabled="!form.nom || !form.dateDebut || !form.dateFin"
-        class="w-full bg-blue-700 hover:bg-blue-600 disabled:opacity-40 rounded-lg py-2 text-sm font-semibold"
+        class="w-full bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-40 rounded-lg py-2 text-sm font-semibold"
       >
         Créer la semaine
       </button>
     </div>
 
-    <p v-if="msg" :class="msg.ok ? 'text-green-400' : 'text-red-400'" class="text-sm text-center">{{ msg.text }}</p>
+    <p v-if="msg" :class="msg.ok ? 'text-green-600' : 'text-red-600'" class="text-sm text-center">{{ msg.text }}</p>
   </div>
 </template>
 

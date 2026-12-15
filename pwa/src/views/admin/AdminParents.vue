@@ -1,13 +1,13 @@
 <template>
   <div class="space-y-4 max-w-3xl mx-auto">
-    <div class="bg-gray-900 rounded-xl p-4 space-y-3">
+    <div class="bg-white border border-gray-200 shadow-sm rounded-xl p-4 space-y-3">
       <h2 class="font-semibold text-sm">Parents <span v-if="parents" class="text-gray-500 font-normal">({{ parents.length }})</span></h2>
 
       <!-- Invitations en attente -->
-      <div v-if="enAttente > 0" class="flex items-center justify-between gap-2 bg-amber-900/30 border border-amber-800 rounded-lg p-3">
-        <span class="text-xs text-amber-200">{{ enAttente }} parent(s) jamais invité(s)</span>
+      <div v-if="enAttente > 0" class="flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 rounded-lg p-3">
+        <span class="text-xs text-amber-800">{{ enAttente }} parent(s) jamais invité(s)</span>
         <button @click="inviterEnAttente" :disabled="invBusy"
-          class="bg-amber-700 hover:bg-amber-600 disabled:opacity-40 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap">
+          class="bg-amber-700 hover:bg-amber-600 text-white disabled:opacity-40 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap">
           {{ invBusy ? 'Envoi…' : '✉️ Envoyer les invitations' }}
         </button>
       </div>
@@ -15,12 +15,12 @@
       <input
         v-model="recherche"
         placeholder="🔍 Rechercher par email ou enfant…"
-        class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm"
+        class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-brand-500"
       />
 
       <p v-if="parents && !filtres.length" class="text-xs text-gray-500">Aucun parent trouvé.</p>
 
-      <div v-for="p in filtres" :key="p.id" class="border border-gray-800 rounded-lg p-3 space-y-2">
+      <div v-for="p in filtres" :key="p.id" class="border border-gray-200 rounded-lg p-3 space-y-2">
         <div class="flex items-center justify-between gap-2">
           <div class="min-w-0">
             <div class="text-sm font-medium truncate">{{ p.email }}</div>
@@ -29,13 +29,13 @@
             </div>
           </div>
           <div class="flex flex-col items-end gap-1 shrink-0">
-            <span class="text-[10px] px-2 py-0.5 rounded-full" :class="p.compteActif ? 'bg-green-900 text-green-300' : 'bg-gray-800 text-gray-400'">
+            <span class="text-[10px] px-2 py-0.5 rounded-full" :class="p.compteActif ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'">
               {{ p.compteActif ? '🟢 Actif' : '⚪ Jamais connecté' }}
             </span>
-            <span v-if="!p.compteActif" class="text-[10px] px-2 py-0.5 rounded-full" :class="p.invite ? 'bg-indigo-900 text-indigo-300' : 'bg-yellow-900 text-yellow-300'">
+            <span v-if="!p.compteActif" class="text-[10px] px-2 py-0.5 rounded-full" :class="p.invite ? 'bg-brand-100 text-brand-700' : 'bg-amber-100 text-amber-800'">
               {{ p.invite ? '✉️ Invité' : '⏳ Jamais invité' }}
             </span>
-            <span class="text-[10px] px-2 py-0.5 rounded-full" :class="p.consentementBiometrie ? 'bg-blue-900 text-blue-300' : 'bg-gray-800 text-gray-500'">
+            <span class="text-[10px] px-2 py-0.5 rounded-full" :class="p.consentementBiometrie ? 'bg-brand-100 text-brand-700' : 'bg-gray-100 text-gray-500'">
               {{ p.consentementBiometrie ? '🔐 Reco consentie' : '🚫 Reco non consentie' }}
             </span>
           </div>
@@ -44,16 +44,16 @@
           <button
             @click="resend(p)"
             :disabled="sending === p.id"
-            class="flex-1 bg-indigo-800 hover:bg-indigo-700 disabled:opacity-40 rounded-lg py-1.5 text-xs font-medium"
+            class="flex-1 bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-40 rounded-lg py-1.5 text-xs font-medium"
           >
             {{ sending === p.id ? 'Envoi…' : '✉️ Renvoyer le lien' }}
           </button>
-          <button @click="remove(p)" class="bg-gray-800 hover:bg-red-900 rounded-lg px-3 py-1.5 text-xs">🗑️</button>
+          <button @click="remove(p)" class="bg-gray-100 hover:bg-red-100 text-gray-700 rounded-lg px-3 py-1.5 text-xs">🗑️</button>
         </div>
       </div>
     </div>
 
-    <p v-if="msg" :class="msg.ok ? 'text-green-400' : 'text-red-400'" class="text-sm text-center">{{ msg.text }}</p>
+    <p v-if="msg" :class="msg.ok ? 'text-green-600' : 'text-red-600'" class="text-sm text-center">{{ msg.text }}</p>
   </div>
 </template>
 
