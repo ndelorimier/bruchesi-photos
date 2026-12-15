@@ -43,6 +43,10 @@ services:
       - VAPID_EMAIL=${VAPID_EMAIL}
       - APP_URL=${APP_URL}
       - PHOTOS_PATH=/data/photos
+      # Rétention (Loi 25). Vide = purge désactivée ; la durée est une décision
+      # du propriétaire, à inscrire dans .env. Aucune valeur par défaut ici.
+      - RETENTION_DAYS=${RETENTION_DAYS:-}
+      - PURGE_SAISON_JOURS=${PURGE_SAISON_JOURS:-}
     volumes:
       - photos_data:/data/photos
     depends_on:
@@ -78,10 +82,14 @@ services:
     image: postgres:15-alpine
     environment:
       - PGPASSWORD=bruchesi
+      # Clé publique age : vide = sauvegardes en clair (voir .env.example)
+      - BACKUP_AGE_RECIPIENT=${BACKUP_AGE_RECIPIENT:-}
     entrypoint: ["/bin/sh", "/scripts/backup.sh"]
     volumes:
       - ./scripts:/scripts:ro
       - ./backups:/backups
+      # Lecture seule : permet d'archiver les photos avec la base
+      - photos_data:/data/photos:ro
     depends_on:
       postgres:
         condition: service_healthy

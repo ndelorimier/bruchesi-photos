@@ -3,7 +3,7 @@ const prisma = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { whereForUser } = require('../services/parentIdentity');
 const { streamZip } = require('../services/zip');
-const compreface = require('../services/compreface');
+const { demanderSuppressionGabarit } = require('../services/gabarits');
 const upload = require('../middleware/upload');
 const path = require('path');
 const fs = require('fs');
@@ -17,7 +17,14 @@ router.get('/me', ...parentOnly, async (req, res) => {
       where: whereForUser(req.user),
       include: { campeur: { include: { semaine: true, faceProfiles: true } } },
     });
-    res.json(parents);
+    // Jamais de chemin disque vers le parent : on retire fichierPath des photos de référence.
+    res.json(parents.map(p => ({
+      ...p,
+      campeur: p.campeur && {
+        ...p.campeur,
+        faceProfiles: (p.campeur.faceProfiles || []).map(({ fichierPath, ...reste }) => reste),
+      },
+    })));
   } catch (err) {
     res.status(500).json({ error: 'Erreur serveur' });
   }
@@ -37,7 +44,8 @@ router.get('/photos', ...parentOnly, async (req, res) => {
       include: { tags: { where: { campeurId: { in: campeurIds } }, include: { campeur: true } } },
       orderBy: { approuveAt: 'desc' },
     });
-    res.json(photos);
+    // Jamais de chemin disque vers le parent : les images passent par /api/photos/file/:id.
+    res.json(photos.map(({ fichierPath, thumbnailPath, ...reste }) => reste));
   } catch (err) {
     res.status(500).json({ error: 'Erreur serveur' });
   }
@@ -69,7 +77,12 @@ router.get('/notifications', ...parentOnly, async (req, res) => {
       orderBy: { sentAt: 'desc' },
       take: 50,
     });
-    res.json(notifs);
+    // La PWA teste seulement la PRÉSENCE de photo.thumbnailPath : on renvoie un
+    // booléen sous le même nom plutôt que le chemin disque.
+    res.json(notifs.map(n => ({
+      ...n,
+      photo: n.photo ? { thumbnailPath: n.photo.thumbnailPath ? true : null } : n.photo,
+    })));
   } catch (err) {
     res.status(500).json({ error: 'Erreur serveur' });
   }
@@ -117,23 +130,41 @@ router.post('/reference-photo', ...parentOnly, upload.memory.single('file'), asy
 router.put('/consent', ...parentOnly, async (req, res) => {
   try {
     const consent = req.body.consent === true;
-    await prisma.parent.updateMany({
+
+    // Preuve de consentement (Loi 25) : une ligne ConsentementHistorique par enfant à
+    // CHAQUE déclaration, accord comme retrait, écrite dans la même transaction que le
+    // changement lui-même (pas de changement sans preuve, pas de preuve sans changement).
+    const lignes = await prisma.parent.findMany({
       where: whereForUser(req.user),
-      data: { consentementBiometrie: consent, consentementAt: consent ? new Date() : null },
+      select: { id: true, campeurId: true, email: true },
     });
+    await prisma.$transaction([
+      prisma.parent.updateMany({
+        where: whereForUser(req.user),
+        data: { consentementBiometrie: consent, consentementAt: consent ? new Date() : null },
+      }),
+      prisma.consentementHistorique.createMany({
+        data: lignes.map(l => ({
+          parentId: l.id, campeurId: l.campeurId, parentEmail: l.email,
+          type: 'BIOMETRIE', valeur: consent, origine: 'PARENT',
+        })),
+      }),
+    ]);
 
     // Retrait du consentement (Loi 25) : cesser le traitement biométrique et effacer
-    // le gabarit facial. On retire le sujet de CompreFace, on annule l'enrôlement
+    // le gabarit facial. On retire le sujet de CompreFace (ou on met sa suppression en
+    // file si CompreFace ne répond pas), on annule l'enrôlement
     // (compreFaceSubjectId + statut) et on efface les détections IA non confirmées.
     if (!consent) {
-      const rows = await prisma.parent.findMany({ where: whereForUser(req.user), select: { campeurId: true } });
-      const campeurIds = [...new Set(rows.map(r => r.campeurId))];
+      const campeurIds = [...new Set(lignes.map(r => r.campeurId))];
       const enroles = await prisma.campeur.findMany({
         where: { id: { in: campeurIds }, compreFaceSubjectId: { not: null } },
         select: { id: true, compreFaceSubjectId: true },
       });
       for (const c of enroles) {
-        await compreface.supprimerSujet(c.compreFaceSubjectId).catch(() => {}); // best effort
+        // Si CompreFace ne répond pas, la suppression est inscrite dans SuppressionGabarit
+        // et rejouée par le cycle de rétention (jamais d'échec avalé en silence).
+        await demanderSuppressionGabarit(c.compreFaceSubjectId);
       }
       if (enroles.length) {
         const ids = enroles.map(c => c.id);
