@@ -5,3 +5,7 @@ pwa/dist/
 api/node_modules/
 pwa/node_modules/
 *.log
+backups/
+pwa/android/
+pwa/ios/
+pwa_dist/
