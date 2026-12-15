@@ -8,7 +8,7 @@ const { sendPasswordReset } = require('../services/email');
 
 const loginLimiter = rateLimit({ windowMs: 5 * 60 * 1000, max: 10, message: 'Trop de tentatives de connexion. Réessayez dans 5 minutes.' });
 const resetLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, message: 'Trop de demandes de réinitialisation. Réessayez dans 15 minutes.' });
-const RESET_TTL_MS = 60 * 60 * 1000; // 1 heure
+const RESET_TTL_MS = 24 * 60 * 60 * 1000; // 24 heures (tolérant aux délais de courriel)
 
 // POST /api/employes/login  { email, password }
 router.post('/login', loginLimiter, async (req, res) => {
@@ -25,7 +25,7 @@ router.post('/login', loginLimiter, async (req, res) => {
     const token = jwt.sign(
       { id: employe.id, type: 'employe', role: employe.role },
       process.env.JWT_SECRET,
-      { expiresIn: '12h' }
+      { expiresIn: '7d' } // session équipe : 7 jours (outil interne, usage quotidien en saison)
     );
     res.json({ token, role: employe.role, prenom: employe.prenom });
   } catch (err) {

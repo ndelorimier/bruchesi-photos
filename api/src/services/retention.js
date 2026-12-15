@@ -1,4 +1,5 @@
 const fs = require('fs');
+const path = require('path');
 const prisma = require('../db');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -34,12 +35,16 @@ async function purgerPhotos() {
   await prisma.$transaction([
     prisma.notification.deleteMany({ where: { photoId: { in: ids } } }),
     prisma.photoTag.deleteMany({ where: { photoId: { in: ids } } }),
+    prisma.visage.deleteMany({ where: { photoId: { in: ids } } }), // sinon FK RESTRICT → purge en échec
     prisma.photo.deleteMany({ where: { id: { in: ids } } }),
   ]);
 
+  const mediumDir = path.join(process.env.PHOTOS_PATH || '/data/photos', 'medium');
   let fichiers = 0;
   for (const p of photos) {
-    for (const f of [p.fichierPath, p.thumbnailPath]) {
+    const cibles = [p.fichierPath, p.thumbnailPath];
+    if (p.fichierPath) cibles.push(path.join(mediumDir, path.basename(p.fichierPath))); // dérivé « medium »
+    for (const f of cibles) {
       if (f) { try { fs.unlinkSync(f); fichiers++; } catch { /* déjà absent */ } }
     }
   }

@@ -1,11 +1,12 @@
 const router = require('express').Router();
 const fs = require('fs');
+const path = require('path');
 const { parse } = require('csv-parse/sync');
 const bcrypt = require('bcrypt');
 const prisma = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { isNonEmptyString, isEmail, isValidDate, isId } = require('../middleware/validate');
-const { sendMagicLink } = require('../services/email');
+const { sendInvitation } = require('../services/email');
 const compreface = require('../services/compreface');
 const upload = require('../middleware/upload');
 const { parseCamperXlsx } = require('../services/camperImport');
@@ -285,7 +286,8 @@ router.post('/import-csv', ...adminOnly, upload.dataFile.single('file'), async (
       });
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       const link = await prisma.magicLink.create({ data: { parentId: parent.id, expiresAt } });
-      await sendMagicLink(parent.email, link.token).catch(() => {});
+      try { await sendInvitation(parent.email, link.token); }
+      catch (e) { await prisma.magicLink.delete({ where: { id: link.id } }).catch(() => {}); }
       created++;
     }
 
@@ -403,7 +405,11 @@ router.delete('/employes/:id', ...adminOnly, async (req, res) => {
       return res.status(409).json({ error: `Impossible : ${nbPhotos} photo(s) liée(s) à ce compte (historique d'upload/approbation).` });
     }
 
-    await prisma.employe.delete({ where: { id } });
+    // Purger les liens de réinitialisation (FK RESTRICT) avant de supprimer le compte.
+    await prisma.$transaction([
+      prisma.passwordReset.deleteMany({ where: { employeId: id } }),
+      prisma.employe.delete({ where: { id } }),
+    ]);
     res.json({ ok: true });
   } catch (err) {
     console.error('delete employe error:', err);
@@ -447,8 +453,13 @@ router.post('/parents/invite-pending', ...adminOnly, async (req, res) => {
     for (const [email, info] of parEmail) {
       if (info.invite || info.actif) continue; // déjà invité ou déjà connecté
       const link = await prisma.magicLink.create({ data: { parentId: info.parentId, expiresAt: new Date(Date.now() + LIEN_ACCUEIL_TTL_MS) } });
-      try { await sendMagicLink(email, link.token); envoyees++; }
-      catch (e) { echecs++; console.error('invite-pending SMTP:', e.message); }
+      try { await sendInvitation(email, link.token); envoyees++; }
+      catch (e) {
+        echecs++; console.error('invite-pending SMTP:', e.message);
+        // Rollback : sans courriel envoyé, on retire le lien pour que le parent
+        // reste « à inviter » (sinon il serait marqué « invité » sans jamais rien recevoir).
+        await prisma.magicLink.delete({ where: { id: link.id } }).catch(() => {});
+      }
     }
     res.json({ ok: true, envoyees, echecs });
   } catch (err) {
@@ -467,10 +478,11 @@ router.post('/parents/:id/resend-link', ...adminOnly, async (req, res) => {
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     const link = await prisma.magicLink.create({ data: { parentId: parent.id, expiresAt } });
     try {
-      await sendMagicLink(parent.email, link.token);
+      await sendInvitation(parent.email, link.token);
     } catch (err) {
       console.error('resend-link SMTP error:', err.message);
-      return res.status(502).json({ error: 'Lien créé mais email non envoyé — SMTP non configuré ?' });
+      await prisma.magicLink.delete({ where: { id: link.id } }).catch(() => {});
+      return res.status(502).json({ error: 'Courriel non envoyé — SMTP non configuré ? Aucun lien créé.' });
     }
     res.json({ ok: true, message: `Lien envoyé à ${parent.email}.` });
   } catch (err) {
@@ -536,6 +548,24 @@ router.post('/campeurs', ...adminOnly, async (req, res) => {
   }
 });
 
+// PUT /api/admin/campeurs/:id — corriger le prénom/nom d'un enfant.
+router.put('/campeurs/:id', ...adminOnly, async (req, res) => {
+  try {
+    if (!isId(req.params.id)) return res.status(400).json({ error: 'Id invalide' });
+    const { prenom, nom } = req.body;
+    if (!isNonEmptyString(prenom) || !isNonEmptyString(nom)) return res.status(400).json({ error: 'Prénom et nom requis.' });
+    const campeur = await prisma.campeur.update({
+      where: { id: Number(req.params.id) },
+      data: { prenom: prenom.trim(), nom: nom.trim() },
+    });
+    res.json(campeur);
+  } catch (err) {
+    if (err.code === 'P2025') return res.status(404).json({ error: 'Campeur introuvable' });
+    console.error('rename campeur error:', err);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
 // DELETE /api/admin/campeurs/:id — cascade manuelle complète (tags, profils, parents et leurs données)
 router.delete('/campeurs/:id', ...adminOnly, async (req, res) => {
   try {
@@ -543,6 +573,10 @@ router.delete('/campeurs/:id', ...adminOnly, async (req, res) => {
     const id = Number(req.params.id);
     const campeur = await prisma.campeur.findUnique({ where: { id } });
     if (!campeur) return res.status(404).json({ error: 'Campeur introuvable' });
+
+    // Fichiers de référence biométriques (photo parent / selfie) à supprimer du disque
+    // APRÈS la transaction (Loi 25 : ne pas laisser de données biométriques résiduelles).
+    const profils = await prisma.faceProfile.findMany({ where: { campeurId: id }, select: { fichierPath: true } });
 
     await prisma.$transaction([
       prisma.notification.deleteMany({ where: { parent: { campeurId: id } } }),
@@ -554,6 +588,10 @@ router.delete('/campeurs/:id', ...adminOnly, async (req, res) => {
       prisma.campeur.delete({ where: { id } }),
     ]);
 
+    for (const p of profils) {
+      if (p.fichierPath) fs.promises.unlink(p.fichierPath).catch(() => {});
+    }
+
     // Nettoyage CompreFace (best effort — la DB reste cohérente même si ça échoue)
     if (campeur.compreFaceSubjectId) {
       compreface.supprimerSujet(campeur.compreFaceSubjectId).catch(() => {});
@@ -561,6 +599,245 @@ router.delete('/campeurs/:id', ...adminOnly, async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     console.error('delete campeur error:', err);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Enrôlement CompreFace en masse (à partir des photos de référence déjà reçues)
+// ---------------------------------------------------------------------------
+
+// POST /api/admin/enroll-campeurs { semaineId?, commit }
+// Pousse les photos de référence (FaceProfile) déjà reçues vers CompreFace, pour les
+// campeurs ÉLIGIBLES : ≥1 photo de référence, ≥1 parent ayant consenti (Loi 25), pas
+// déjà enrôlés. commit absent/false → APERÇU (aucun appel CompreFace, aucune écriture).
+router.post('/enroll-campeurs', ...adminOnly, async (req, res) => {
+  try {
+    const parseSemaine = () => {
+      if (req.body.semaineId === undefined || req.body.semaineId === null || req.body.semaineId === '') return { ok: true, id: null };
+      if (!isId(req.body.semaineId)) return { ok: false };
+      return { ok: true, id: Number(req.body.semaineId) };
+    };
+
+    // Mode "reprocess" : relance la reco sur les photos PENDING. Appelé UNE fois par le
+    // client après tous les lots (évite de le refaire à chaque lot). Le worker ne
+    // retraitera que des sujets au consentement actif (défense en profondeur).
+    if (req.body.reprocess === true) {
+      const s = parseSemaine();
+      if (!s.ok) return res.status(400).json({ error: 'Semaine invalide.' });
+      const wherePending = { statut: 'PENDING' };
+      if (s.id) wherePending.semaineId = s.id;
+      const retraitees = (await prisma.photo.updateMany({ where: wherePending, data: { iaTraitee: false } })).count;
+      return res.json({ ok: true, retraitees });
+    }
+
+    const s = parseSemaine();
+    if (!s.ok) return res.status(400).json({ error: 'Semaine invalide.' });
+    const where = s.id ? { semaineId: s.id } : {};
+
+    const campeurs = await prisma.campeur.findMany({
+      where,
+      include: { faceProfiles: true, parents: { select: { consentementBiometrie: true } } },
+    });
+
+    const aConsentement = c => c.parents.some(p => p.consentementBiometrie);
+    let eligibles          = campeurs.filter(c => !c.compreFaceSubjectId && c.faceProfiles.length > 0 && aConsentement(c));
+    const sansConsentement = campeurs.filter(c => !c.compreFaceSubjectId && c.faceProfiles.length > 0 && !aConsentement(c));
+    const sansPhoto        = campeurs.filter(c => !c.compreFaceSubjectId && c.faceProfiles.length === 0 && aConsentement(c));
+    const dejaEnroles      = campeurs.filter(c => c.compreFaceSubjectId);
+
+    const apercu = {
+      enrolables: eligibles.length,
+      imagesAEnvoyer: eligibles.reduce((n, c) => n + c.faceProfiles.length, 0),
+      dejaEnroles: dejaEnroles.length,
+      sansConsentement: sansConsentement.length,
+      sansPhoto: sansPhoto.length,
+      eligibleIds: eligibles.map(c => c.id),
+    };
+
+    if (req.body.commit !== true && req.body.commit !== 'true') {
+      return res.json({ apercu });
+    }
+
+    // Lot restreint (traitement client par petits paquets pour rester sous la limite
+    // ~100 s de Cloudflare) : n'enrôler que les campeurIds demandés, toujours parmi les
+    // éligibles re-validés ci-dessus (consentement + photo garantis côté serveur).
+    if (Array.isArray(req.body.campeurIds)) {
+      const set = new Set(req.body.campeurIds.map(Number));
+      eligibles = eligibles.filter(c => set.has(c.id));
+    }
+
+    // CompreFace doit être joignable, sinon on n'entame pas ce lot.
+    const etat = await compreface.ping();
+    if (etat !== 'ok') {
+      return res.status(503).json({ error: `CompreFace ${etat} — enrôlement impossible pour le moment.` });
+    }
+
+    let enroles = 0, imagesAjoutees = 0;
+    const erreurs = [];
+    for (const c of eligibles) {
+      const subject = `campeur-${c.id}`;
+      try {
+        // Repartir d'un sujet PROPRE → réexécution idempotente (pas de doublons d'images
+        // si un lot est relancé après une coupure en plein milieu).
+        await compreface.supprimerSujet(subject).catch(() => {});
+        await compreface.creerSujet(subject).catch(() => {});
+        let nb = 0;
+        for (const fp of c.faceProfiles) {
+          if (!fp.fichierPath || !fs.existsSync(fp.fichierPath)) continue;
+          // Une image sans visage détectable est refusée (400) : on l'ignore et on continue.
+          try { await compreface.ajouterImage(subject, fp.fichierPath); nb++; } catch (e) { /* skip */ }
+        }
+        if (nb === 0) {
+          await compreface.supprimerSujet(subject).catch(() => {});
+          erreurs.push({ id: c.id, nom: `${c.prenom} ${c.nom}`, raison: 'aucune photo exploitable (visage non détecté)' });
+          continue;
+        }
+        await prisma.campeur.update({
+          where: { id: c.id },
+          data: { compreFaceSubjectId: subject, statut: nb >= 2 ? 'CONFIRME' : 'PARTIEL' },
+        });
+        enroles++;
+        imagesAjoutees += nb;
+      } catch (e) {
+        erreurs.push({ id: c.id, nom: `${c.prenom} ${c.nom}`, raison: e.message || 'erreur CompreFace' });
+      }
+    }
+
+    res.json({ ok: true, enroles, imagesAjoutees, erreurs });
+  } catch (err) {
+    console.error('enroll-campeurs error:', err);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Gestion des photos (correction d'erreurs : réassignation de semaine, suppression)
+// ---------------------------------------------------------------------------
+
+// Valide un tableau d'ids (entiers positifs), non vide, plafonné.
+function parseIds(body) {
+  if (!Array.isArray(body?.ids)) return null;
+  const ids = body.ids.map(Number).filter(n => Number.isInteger(n) && n > 0);
+  if (!ids.length || ids.length > 500) return null;
+  return [...new Set(ids)];
+}
+
+// GET /api/admin/photos?semaineId=<id|none>&statut=<PENDING|APPROVED|REJECTED>
+// Liste les photos pour la gestion admin (filtrable par semaine et statut).
+router.get('/photos', ...adminOnly, async (req, res) => {
+  try {
+    const where = {};
+    if (req.query.semaineId === 'none') where.semaineId = null;
+    else if (req.query.semaineId && isId(req.query.semaineId)) where.semaineId = Number(req.query.semaineId);
+    if (['PENDING', 'APPROVED', 'REJECTED'].includes(req.query.statut)) where.statut = req.query.statut;
+
+    const [photos, total] = await Promise.all([
+      prisma.photo.findMany({
+        where,
+        include: {
+          semaine: { select: { id: true, nom: true } },
+          tags: { include: { campeur: { select: { prenom: true, nom: true } } } },
+        },
+        orderBy: { uploadedAt: 'desc' },
+        take: 500,
+      }),
+      prisma.photo.count({ where }),
+    ]);
+    res.json({ photos, total, tronque: total > photos.length });
+  } catch (err) {
+    console.error('admin photos list error:', err);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// GET /api/admin/photos/:id — détail d'une photo (visages + tags) pour l'éditeur d'identification.
+router.get('/photos/:id', ...adminOnly, async (req, res) => {
+  try {
+    if (!isId(req.params.id)) return res.status(400).json({ error: 'Id invalide' });
+    const photo = await prisma.photo.findUnique({
+      where: { id: Number(req.params.id) },
+      include: {
+        semaine: { select: { id: true, nom: true } },
+        tags: { include: { campeur: { select: { id: true, prenom: true, nom: true } } } },
+        visages: { include: { campeur: { select: { id: true, prenom: true, nom: true } } } },
+      },
+    });
+    if (!photo) return res.status(404).json({ error: 'Photo introuvable' });
+    res.json(photo);
+  } catch (err) {
+    console.error('admin photo detail error:', err);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// POST /api/admin/photos/reassign { ids:[], semaineId } — réassigne des photos à une semaine.
+// Les photos encore PENDING repassent par la reconnaissance faciale de la NOUVELLE semaine
+// (iaTraitee remis à false + tags IA effacés). Les photos approuvées gardent leurs tags humains.
+router.post('/photos/reassign', ...adminOnly, async (req, res) => {
+  try {
+    const ids = parseIds(req.body);
+    if (!ids) return res.status(400).json({ error: 'Liste de photos invalide.' });
+    if (!isId(req.body.semaineId)) return res.status(400).json({ error: 'Semaine invalide.' });
+    const semaineId = Number(req.body.semaineId);
+    const semaine = await prisma.semaine.findUnique({ where: { id: semaineId } });
+    if (!semaine) return res.status(404).json({ error: 'Semaine introuvable.' });
+
+    await prisma.photo.updateMany({ where: { id: { in: ids } }, data: { semaineId } });
+
+    // Photos PENDING : on relance la reconnaissance sur la nouvelle semaine.
+    const pending = await prisma.photo.findMany({
+      where: { id: { in: ids }, statut: 'PENDING' },
+      select: { id: true },
+    });
+    const pendingIds = pending.map(p => p.id);
+    if (pendingIds.length) {
+      await prisma.$transaction([
+        prisma.visage.deleteMany({ where: { photoId: { in: pendingIds }, confirme: false } }),
+        prisma.photoTag.deleteMany({ where: { photoId: { in: pendingIds }, confirmeParHumain: false } }),
+        prisma.photo.updateMany({ where: { id: { in: pendingIds } }, data: { iaTraitee: false } }),
+      ]);
+    }
+    res.json({ ok: true, reassignees: ids.length, retraitees: pendingIds.length });
+  } catch (err) {
+    console.error('admin photos reassign error:', err);
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+});
+
+// POST /api/admin/photos/delete { ids:[] } — supprime définitivement des photos
+// (tags + notifications en cascade, puis fichiers original + miniature).
+router.post('/photos/delete', ...adminOnly, async (req, res) => {
+  try {
+    const ids = parseIds(req.body);
+    if (!ids) return res.status(400).json({ error: 'Liste de photos invalide.' });
+
+    const photos = await prisma.photo.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, fichierPath: true, thumbnailPath: true },
+    });
+    if (!photos.length) return res.status(404).json({ error: 'Aucune photo trouvée.' });
+
+    await prisma.$transaction([
+      prisma.notification.deleteMany({ where: { photoId: { in: ids } } }),
+      prisma.photoTag.deleteMany({ where: { photoId: { in: ids } } }),
+      prisma.visage.deleteMany({ where: { photoId: { in: ids } } }),
+      prisma.photo.deleteMany({ where: { id: { in: ids } } }),
+    ]);
+
+    // Suppression des fichiers (best effort — la DB est déjà cohérente) :
+    // original + miniature + dérivé « medium » généré à la volée (même nom de fichier).
+    const mediumDir = path.join(process.env.PHOTOS_PATH || '/data/photos', 'medium');
+    for (const p of photos) {
+      if (p.fichierPath) {
+        fs.promises.unlink(p.fichierPath).catch(() => {});
+        fs.promises.unlink(path.join(mediumDir, path.basename(p.fichierPath))).catch(() => {});
+      }
+      if (p.thumbnailPath) fs.promises.unlink(p.thumbnailPath).catch(() => {});
+    }
+    res.json({ ok: true, supprimees: photos.length });
+  } catch (err) {
+    console.error('admin photos delete error:', err);
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });

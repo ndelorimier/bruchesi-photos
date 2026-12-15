@@ -11,6 +11,28 @@ app.set('trust proxy', 1);
 // L'API ne renvoie que du JSON/des fichiers : pas de CSP de page à gérer ici.
 app.use(helmet());
 
+// CORS — le web est servi en même origine (aucun impact), mais l'app native (Capacitor)
+// appelle l'API depuis un origin local : on autorise explicitement ces origines.
+// Auth par jeton Bearer (pas de cookies) → pas besoin de credentials.
+const ORIGINES_AUTORISEES = new Set([
+  'capacitor://localhost',
+  'ionic://localhost',
+  'http://localhost',
+  'https://localhost',
+  'https://photobruchesi.ca',
+]);
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && ORIGINES_AUTORISEES.has(origin)) {
+    res.header('Access-Control-Allow-Origin', origin);
+    res.header('Vary', 'Origin');
+    res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+  }
+  next();
+});
+
 // Limiter la taille des corps pour éviter un DoS mémoire (les uploads passent par multer)
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));

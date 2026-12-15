@@ -11,7 +11,11 @@ function rateLimit({ windowMs = 15 * 60 * 1000, max = 10, message = 'Trop de ten
 
   return (req, res, next) => {
     if (process.env.NODE_ENV === 'test') return next(); // pas de limitation en tests
-    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    // Derrière le tunnel Cloudflare, req.ip = IP du conteneur cloudflared pour TOUT
+    // le monde → un seul compteur partagé par tous les parents/employés (blocages
+    // en rafale en pleine saison). CF-Connecting-IP porte la vraie IP du client ;
+    // le port hôte n'étant plus exposé au LAN, elle n'est pas falsifiable.
+    const ip = req.headers['cf-connecting-ip'] || req.ip || req.socket?.remoteAddress || 'unknown';
     const now = Date.now();
     let h = hits.get(ip);
     if (!h || h.resetAt <= now) {

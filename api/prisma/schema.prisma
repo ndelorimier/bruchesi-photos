@@ -30,8 +30,11 @@ model Campeur {
   statut               StatutEnrolement @default(AUCUN)
   parents              Parent[]
   photoTags            PhotoTag[]
+  visages              Visage[]
   faceProfiles         FaceProfile[]
   createdAt            DateTime      @default(now())
+
+  @@index([semaineId])
 }
 
 enum StatutEnrolement {
@@ -56,6 +59,7 @@ model Parent {
   createdAt         DateTime           @default(now())
 
   @@index([email])
+  @@index([campeurId])
 }
 
 model Employe {
@@ -79,6 +83,8 @@ model PasswordReset {
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime @default(now())
+
+  @@index([employeId])
 }
 
 enum RoleEmploye {
@@ -102,7 +108,12 @@ model Photo {
   approuveParId Int?
   approuveAt    DateTime?
   tags          PhotoTag[]
+  visages       Visage[]
   notifications Notification[]
+
+  @@index([statut])
+  @@index([semaineId])
+  @@index([iaTraitee])
 }
 
 enum StatutPhoto {
@@ -121,6 +132,27 @@ model PhotoTag {
   confirmeParHumain  Boolean  @default(false)
 
   @@unique([photoId, campeurId])
+  @@index([campeurId])
+}
+
+// Un visage détecté sur une photo (boîte en coordonnées FRACTIONNAIRES 0..1).
+// campeurId nul = visage détecté mais non reconnu (à identifier manuellement).
+model Visage {
+  id         Int      @id @default(autoincrement())
+  photo      Photo    @relation(fields: [photoId], references: [id])
+  photoId    Int
+  xMin       Float
+  yMin       Float
+  xMax       Float
+  yMax       Float
+  campeur    Campeur? @relation(fields: [campeurId], references: [id])
+  campeurId  Int?
+  similarity Float?
+  confirme   Boolean  @default(false)
+  appris     Boolean  @default(false) // exemple déjà renvoyé à CompreFace pour apprentissage
+
+  @@index([photoId])
+  @@index([campeurId])
 }
 
 model FaceProfile {
@@ -130,6 +162,8 @@ model FaceProfile {
   type        TypeProfile
   fichierPath String
   enregistreAt DateTime   @default(now())
+
+  @@index([campeurId])
 }
 
 enum TypeProfile {
@@ -145,6 +179,8 @@ model MagicLink {
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime @default(now())
+
+  @@index([parentId])
 }
 
 model PushSubscription {
@@ -155,6 +191,8 @@ model PushSubscription {
   p256dh    String
   auth      String
   createdAt DateTime @default(now())
+
+  @@index([parentId])
 }
 
 model Notification {
@@ -165,4 +203,7 @@ model Notification {
   photoId  Int
   type     String   @default("new_photo")
   sentAt   DateTime @default(now())
+
+  @@index([parentId, sentAt])
+  @@index([photoId])
 }

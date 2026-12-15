@@ -31,7 +31,15 @@ router.post('/subscribe', requireAuth, requireRole('parent'), async (req, res) =
 router.delete('/subscribe', requireAuth, requireRole('parent'), async (req, res) => {
   try {
     const { endpoint } = req.body;
-    await prisma.pushSubscription.deleteMany({ where: { endpoint } }).catch(() => {});
+    // endpoint doit être une chaîne : un objet ({ not: ... }) serait interprété
+    // comme opérateur Prisma et pourrait supprimer les abonnements des autres.
+    if (typeof endpoint !== 'string' || !endpoint) {
+      return res.status(400).json({ error: 'Endpoint invalide' });
+    }
+    const rows = await prisma.parent.findMany({ where: whereForUser(req.user) });
+    await prisma.pushSubscription.deleteMany({
+      where: { endpoint, parentId: { in: rows.map(r => r.id) } },
+    }).catch(() => {});
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: 'Erreur serveur' });

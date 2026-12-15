@@ -3,6 +3,7 @@ const prisma = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { whereForUser } = require('../services/parentIdentity');
 const { streamZip } = require('../services/zip');
+const compreface = require('../services/compreface');
 const upload = require('../middleware/upload');
 const path = require('path');
 const fs = require('fs');
@@ -120,6 +121,28 @@ router.put('/consent', ...parentOnly, async (req, res) => {
       where: whereForUser(req.user),
       data: { consentementBiometrie: consent, consentementAt: consent ? new Date() : null },
     });
+
+    // Retrait du consentement (Loi 25) : cesser le traitement biométrique et effacer
+    // le gabarit facial. On retire le sujet de CompreFace, on annule l'enrôlement
+    // (compreFaceSubjectId + statut) et on efface les détections IA non confirmées.
+    if (!consent) {
+      const rows = await prisma.parent.findMany({ where: whereForUser(req.user), select: { campeurId: true } });
+      const campeurIds = [...new Set(rows.map(r => r.campeurId))];
+      const enroles = await prisma.campeur.findMany({
+        where: { id: { in: campeurIds }, compreFaceSubjectId: { not: null } },
+        select: { id: true, compreFaceSubjectId: true },
+      });
+      for (const c of enroles) {
+        await compreface.supprimerSujet(c.compreFaceSubjectId).catch(() => {}); // best effort
+      }
+      if (enroles.length) {
+        const ids = enroles.map(c => c.id);
+        await prisma.$transaction([
+          prisma.visage.deleteMany({ where: { campeurId: { in: ids }, confirme: false } }),
+          prisma.campeur.updateMany({ where: { id: { in: ids } }, data: { compreFaceSubjectId: null, statut: 'AUCUN' } }),
+        ]);
+      }
+    }
     res.json({ ok: true, consentementBiometrie: consent });
   } catch (err) {
     console.error('consent error:', err);
