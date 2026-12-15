@@ -4,15 +4,25 @@ services:
   nginx:
     image: nginx:alpine
     ports:
-      - "8080:80"
-      # "8443:443"  # décommenter après init-ssl.sh + configurer reverse proxy DSM
+      # Lié à localhost du NAS uniquement : le trafic public passe par le tunnel
+      # Cloudflare (réseau Docker interne). Le LAN ne peut plus contourner
+      # Cloudflare ; pour déboguer : ssh -L 8080:127.0.0.1:8080 puis localhost:8080.
+      - "127.0.0.1:8080:80"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      # - ./nginx/ssl:/etc/nginx/ssl:ro  # décommenter après init-ssl.sh
+      # Dossier ENTIER (pas le fichier seul) : monter un fichier qui n'a pas
+      # encore été synchronisé ferait créer un RÉPERTOIRE par Docker → nginx en
+      # crash loop + conflit de sync Synology. Le dossier, lui, existe toujours.
+      - ./nginx:/etc/nginx/bruchesi:ro
       - ./pwa_dist:/usr/share/nginx/html:ro
     depends_on:
       app:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     restart: unless-stopped
 
   app:
@@ -59,6 +69,22 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
+
+  # Sauvegarde quotidienne de la base (pg_dump gzip, rotation 14 j) vers ./backups.
+  # ⚠️ Les PHOTOS (volume photos_data) doivent être couvertes par une sauvegarde HORS SITE
+  #    (Hyper Backup / Synology C2 / Backblaze) — voir README/notes.
+  backup:
+    image: postgres:15-alpine
+    environment:
+      - PGPASSWORD=bruchesi
+    entrypoint: ["/bin/sh", "/scripts/backup.sh"]
+    volumes:
+      - ./scripts:/scripts:ro
+      - ./backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
   # CompreFace est géré séparément — voir docker-compose.compreface.yml

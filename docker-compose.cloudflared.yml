@@ -17,7 +17,10 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:latest
     container_name: bruchesi-cloudflared
-    command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TOKEN}
+    # --edge-ip-version 4 : le réseau Docker bruchesi-net n'a pas IPv6 d'activé ; sans ce
+    # flag, cloudflared tente quand même de joindre les IP IPv6 de Cloudflare et boucle
+    # indéfiniment sur "cannot assign requested address" (panne du 2026-09-27).
+    command: tunnel --no-autoupdate --edge-ip-version 4 run --token ${CLOUDFLARED_TOKEN}
     restart: unless-stopped
     networks:
       - default
