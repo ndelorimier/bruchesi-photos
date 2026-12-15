@@ -1,72 +1,92 @@
 <template>
-  <div class="min-h-screen bg-creme flex items-center justify-center p-4">
-    <div class="w-full max-w-sm bg-white rounded-2xl shadow-xl border border-black/5 p-8 space-y-6">
-      <div class="text-center">
-        <div class="text-4xl mb-2">🔑</div>
-        <h1 class="text-xl font-bold text-gray-900">Nouveau mot de passe</h1>
-        <p class="text-gray-500 text-sm mt-1">Choisissez un nouveau mot de passe.</p>
+  <CadreConnexion surtitre="Espace équipe">
+    <template #titre>Nouveau mot de passe</template>
+
+    <ErrorState
+      v-if="!token" :retry="false" title="Ce lien est incomplet"
+      message="Recommence depuis « Mot de passe oublié » pour recevoir un nouveau lien."
+    />
+
+    <form v-else-if="!done" novalidate class="flex flex-col gap-4" @submit.prevent="submit">
+      <BaseField
+        ref="champPwd" v-model="pwd" label="Nouveau mot de passe" type="password" name="new-password"
+        autocomplete="new-password" help="8 caractères au moins." required :error="erreurPwd"
+      />
+      <BaseField
+        ref="champConfirm" v-model="confirmation" label="Confirme le mot de passe" type="password" name="confirm-password"
+        autocomplete="new-password" required :error="erreurConfirm"
+      />
+      <p v-if="error" role="alert" class="m-0 flex items-start gap-2 text-[15px] font-bold leading-snug text-feu-texte">
+        <BaseIcon name="alerte" :size="18" class="mt-0.5 shrink-0" /><span>{{ error }}</span>
+      </p>
+      <BaseButton type="submit" block :loading="loading" loading-label="Mise à jour en cours">Changer mon mot de passe</BaseButton>
+    </form>
+
+    <div v-else class="flex flex-col gap-4">
+      <div ref="succes" role="status" tabindex="-1" class="flex flex-col gap-2">
+        <h2 class="m-0 flex items-center gap-2 text-xl font-extrabold tracking-titre">
+          <BaseIcon name="coche" /> Ton mot de passe est changé
+        </h2>
+        <p class="m-0 text-base text-encre-60">Tu peux maintenant te connecter avec le nouveau.</p>
       </div>
-
-      <div v-if="!token" class="text-red-500 text-sm text-center">
-        Lien invalide — il manque le jeton. Recommencez depuis « Mot de passe oublié ».
-      </div>
-
-      <form v-else-if="!done" @submit.prevent="submit" class="space-y-4">
-        <input
-          v-model="pwd" type="password" placeholder="Nouveau mot de passe (8 car. min.)" required
-          class="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-gray-900 placeholder-gray-400 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-        />
-        <input
-          v-model="confirm" type="password" placeholder="Confirmer le mot de passe" required
-          class="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-gray-900 placeholder-gray-400 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-        />
-        <button type="submit" :disabled="loading"
-          class="w-full bg-gray-900 hover:bg-gray-800 text-white rounded-lg py-3 font-semibold transition disabled:opacity-50">
-          {{ loading ? 'Mise à jour...' : 'Réinitialiser' }}
-        </button>
-        <p v-if="error" class="text-red-500 text-sm text-center">{{ error }}</p>
-      </form>
-
-      <div v-else class="space-y-4 text-center">
-        <p class="text-brand-600 text-sm font-medium">✓ Mot de passe réinitialisé.</p>
-        <button @click="router.push('/login')"
-          class="w-full bg-brand-500 hover:bg-brand-600 text-white rounded-lg py-3 font-semibold transition">
-          Se connecter
-        </button>
-      </div>
-
-      <router-link v-if="!done" to="/login" class="block text-center text-xs text-gray-400 hover:text-gray-600 transition">
-        ← Retour à la connexion (demander un nouveau lien)
-      </router-link>
+      <BaseButton variant="feu" block @click="router.push('/login')">Se connecter</BaseButton>
     </div>
-  </div>
+
+    <BaseButton v-if="!done" variant="lien" size="sm" icon="fleche-gauche" to="/login" class="self-center">
+      Retour à la connexion
+    </BaseButton>
+  </CadreConnexion>
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { nextTick, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import axios from 'axios';
+import { messageErreur } from '../composables/useAsync';
+import BaseButton from '../components/base/BaseButton.vue';
+import BaseField from '../components/base/BaseField.vue';
+import BaseIcon from '../components/base/BaseIcon.vue';
+import ErrorState from '../components/base/ErrorState.vue';
+import CadreConnexion from '../components/parents/CadreConnexion.vue';
 
 const route = useRoute();
 const router = useRouter();
 
 const token = ref(route.query.token || '');
 const pwd = ref('');
-const confirm = ref('');
+const confirmation = ref('');
 const loading = ref(false);
 const error = ref('');
+const erreurPwd = ref('');
+const erreurConfirm = ref('');
 const done = ref(false);
+const champPwd = ref(null);
+const champConfirm = ref(null);
+const succes = ref(null);
 
 async function submit() {
+  if (loading.value) return;
   error.value = '';
-  if (pwd.value.length < 8) { error.value = 'Mot de passe : 8 caractères minimum.'; return; }
-  if (pwd.value !== confirm.value) { error.value = 'Les mots de passe ne correspondent pas.'; return; }
+  erreurPwd.value = '';
+  erreurConfirm.value = '';
+  if (pwd.value.length < 8) {
+    erreurPwd.value = 'Il faut 8 caractères au moins.';
+    champPwd.value?.focus();
+    return;
+  }
+  if (pwd.value !== confirmation.value) {
+    erreurConfirm.value = 'Les deux mots de passe ne sont pas identiques.';
+    champConfirm.value?.focus();
+    return;
+  }
   loading.value = true;
   try {
     await axios.post('/api/employes/reset-password', { token: token.value, newPassword: pwd.value });
     done.value = true;
+    await nextTick();
+    succes.value?.focus();
   } catch (err) {
-    error.value = err.response?.data?.error || 'Erreur. Le lien a peut-être expiré.';
+    error.value = messageErreur(err, 'Le changement n\'a pas fonctionné. Le lien a peut-être expiré.');
   } finally {
     loading.value = false;
   }
