@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>File d'approbation de l'équipe</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Red+Hat+Display:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#14233A}a:hover{color:#B4461A}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #14233A;outline-offset:3px}
+.ph{background:repeating-linear-gradient(135deg,#E9F2FA 0 14px,#DCE9F5 14px 28px)}
+.nav a{color:#C9D3DF}.nav a:hover{color:#F4EDE0}
+</style>
+</helmet>
+<div style="width: 390px; min-height: 1100px; box-sizing: border-box; display: flex; flex-direction: column; background: #F4EDE0; color: #14233A; font-family: 'Red Hat Display', system-ui, sans-serif; font-size: 17px; line-height: 1.5">
+
+<header style="padding: 22px 24px 20px; background: #14233A; color: #F4EDE0">
+<p style="margin: 0 0 8px; font-size: 14px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #E4642B">Équipe · Semaine 3</p>
+<h1 style="margin: 0; font-family: Anton, sans-serif; font-weight: 400; font-size: 42px; line-height: 1.04; text-transform: uppercase">12 à approuver</h1>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px">
+<p style="margin: 0; font-size: 15px; color: #C9D3DF">9 prêtes · 3 avec un visage à nommer</p>
+<button type="button" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: #F4EDE0; color: #14233A; font-size: 14px; font-weight: 800; white-space: nowrap">Approuver les 9</button>
+</div>
+</header>
+
+<div style="padding: 16px; display: flex; flex-direction: column; gap: 16px">
+
+<article style="border: 2px solid #14233A; border-radius: 16px; background: #FFFCF6; overflow: hidden">
+<div class="ph" style="position: relative; height: 290px">
+<button type="button" aria-label="Visage reconnu : Léa, 96 %" style="position: absolute; left: 30px; top: 70px; width: 84px; height: 100px; padding: 0; border: 3px solid #2C6B33; border-radius: 10px; background: transparent"><span style="position: absolute; left: -3px; bottom: -30px; padding: 2px 10px; border-radius: 999px; background: #2C6B33; color: #FFFFFF; font-size: 13px; font-weight: 800; white-space: nowrap">Léa · 96 %</span></button>
+<button type="button" aria-label="Visage reconnu : Camille, 91 %" style="position: absolute; left: 138px; top: 52px; width: 80px; height: 96px; padding: 0; border: 3px solid #2C6B33; border-radius: 10px; background: transparent"><span style="position: absolute; left: -3px; bottom: -30px; padding: 2px 10px; border-radius: 999px; background: #2C6B33; color: #FFFFFF; font-size: 13px; font-weight: 800; white-space: nowrap">Camille · 91 %</span></button>
+<button type="button" aria-label="Visage à nommer" style="position: absolute; left: 258px; top: 96px; width: 76px; height: 92px; padding: 0; border: 3px dashed #14233A; border-radius: 10px; background: #E4642B33"><span style="position: absolute; right: -3px; bottom: -30px; padding: 2px 10px; border-radius: 999px; background: #E4642B; color: #14233A; font-size: 13px; font-weight: 800; white-space: nowrap">Qui est-ce ?</span></button>
+</div>
+<div style="padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<span style="display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 999px; background: #E4F2E4; color: #2C6B33; font-size: 14px; font-weight: 700">Léa Tremblay</span>
+<span style="display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 999px; background: #E4F2E4; color: #2C6B33; font-size: 14px; font-weight: 700">Camille Roy</span>
+<button type="button" style="min-height: 32px; padding: 0 12px; border: 2px solid #14233A; border-radius: 999px; background: transparent; color: #14233A; font-size: 14px; font-weight: 700">+ Ajouter</button>
+</div>
+<p style="margin: 0; padding: 10px 12px; border-radius: 10px; background: #FDEEDF; color: #14233A; font-size: 14px; font-weight: 700">1 visage reste à nommer. Touchez le cadre pointillé.</p>
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px">
+<button type="button" style="min-height: 52px; border: 0; border-radius: 999px; background: #14233A; color: #F4EDE0; font-size: 16px; font-weight: 800">Approuver</button>
+<button type="button" style="min-height: 52px; border: 2px solid #14233A; border-radius: 999px; background: transparent; color: #14233A; font-size: 15px; font-weight: 700">Rejeter</button>
+</div>
+</div>
+</article>
+
+<div role="status" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px 6px 18px; border-radius: 999px; background: #14233A; color: #F4EDE0; font-size: 15px; font-weight: 700">
+<span>Photo rejetée</span>
+<button type="button" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: #E4642B; color: #14233A; font-size: 14px; font-weight: 800">Annuler</button>
+</div>
+
+<article style="border: 2px solid #14233A; border-radius: 16px; background: #FFFCF6; overflow: hidden">
+<div class="ph" style="position: relative; height: 180px">
+<span style="position: absolute; left: 12px; top: 12px; padding: 3px 12px; border-radius: 999px; background: #E4F2E4; color: #2C6B33; font-size: 13px; font-weight: 800">Prête · 4 enfants reconnus</span>
+</div>
+</article>
+
+</div>
+
+<nav class="nav" aria-label="Navigation de l'équipe" style="margin-top: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #14233A; padding: 8px 8px 12px">
+<a href="Approbation.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; color: #F4EDE0; font-size: 13px; font-weight: 800; text-decoration: none">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E4642B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
+Approuver</a>
+<a href="Televersement.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; font-size: 13px; font-weight: 700; text-decoration: none">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5"></path><path d="M7 9l5-5 5 5"></path><path d="M5 20h14"></path></svg>
+Envoyer</a>
+<a href="#visages" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; font-size: 13px; font-weight: 700; text-decoration: none">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5h3"></path><path d="M20 8V5h-3"></path><path d="M4 16v3h3"></path><path d="M20 16v3h-3"></path><circle cx="12" cy="10" r="3"></circle><path d="M7.5 17a4.5 4.5 0 0 1 9 0"></path></svg>
+Visages</a>
+<a href="#plus" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; font-size: 13px; font-weight: 700; text-decoration: none">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 7h14"></path><path d="M5 12h14"></path><path d="M5 17h14"></path></svg>
+Plus</a>
+</nav>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

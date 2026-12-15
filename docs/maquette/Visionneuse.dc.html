@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Visionneuse de photo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Red+Hat+Display:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#F4EDE0}a:hover{color:#FFFFFF}
+a:focus-visible{outline:3px solid #F4EDE0;outline-offset:3px}
+.ph{background:repeating-linear-gradient(135deg,#E9F2FA 0 14px,#DCE9F5 14px 28px)}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #14233A; color: #F4EDE0; font-family: 'Red Hat Display', system-ui, sans-serif; font-size: 17px; line-height: 1.5; overflow: hidden">
+
+<div style="display: flex; align-items: center; justify-content: space-between; height: 64px; box-sizing: border-box; padding: 0 10px">
+<a href="Galerie.dc.html" aria-label="Fermer et revenir à la galerie" style="display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></svg>
+</a>
+<p style="margin: 0; font-family: Anton, sans-serif; font-size: 22px; letter-spacing: 0.02em">3 <span style="color: #C9D3DF">/ 14</span></p>
+<span style="width: 44px"></span>
+</div>
+
+<div class="ph" style="position: relative; height: 500px">
+<a href="#precedente" aria-label="Photo précédente" style="position: absolute; left: 8px; top: 228px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 999px; background: #14233A; color: #F4EDE0">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>
+</a>
+<a href="#suivante" aria-label="Photo suivante" style="position: absolute; right: 8px; top: 228px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 999px; background: #14233A; color: #F4EDE0">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"></path></svg>
+</a>
+</div>
+
+<div style="flex-grow: 1; box-sizing: border-box; padding: 18px 24px 16px; display: flex; flex-direction: column; gap: 14px">
+<div>
+<p style="margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.01em">Léa et Camille</p>
+<p style="margin: 2px 0 0; font-size: 15px; color: #C9D3DF">Mercredi 15 juillet · 14 h 32</p>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<a href="#enregistrer" style="display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border-radius: 999px; background: #E4642B; color: #14233A; font-size: 16px; font-weight: 800; text-decoration: none">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"></path><path d="M7 11l5 5 5-5"></path><path d="M5 20h14"></path></svg>
+Enregistrer</a>
+<a href="#partager" style="display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; box-sizing: border-box; border: 2px solid #F4EDE0; border-radius: 999px; font-size: 16px; font-weight: 800; text-decoration: none">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"></path><path d="M8 8l4-4 4 4"></path><path d="M5 13v6h14v-6"></path></svg>
+Partager</a>
+</div>
+<div style="display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid #F4EDE040; padding-top: 2px; font-size: 14px; font-weight: 700">
+<a href="#pas-mon-enfant" style="display: inline-flex; align-items: center; min-height: 44px">Ce n'est pas mon enfant</a>
+<a href="#retrait" style="display: inline-flex; align-items: center; min-height: 44px">Demander le retrait</a>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
