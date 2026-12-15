@@ -20,7 +20,7 @@ echo "==> Build PWA sur le NAS"
 ssh "$TARGET" "cd $REMOTE_DIR/pwa && npm ci && npm run build && cp -r dist ../pwa_dist/ 2>/dev/null || mkdir -p ../pwa_dist && cp -r dist/* ../pwa_dist/"
 
 echo "==> Docker Compose up"
-ssh "$TARGET" "cd $REMOTE_DIR && docker-compose pull compreface postgres 2>/dev/null; docker-compose up -d --build app nginx"
+ssh "$TARGET" "cd $REMOTE_DIR && docker-compose pull postgres 2>/dev/null; docker-compose up -d --build app nginx"
 
 echo ""
 echo "✅ Done! App disponible sur le NAS."
