@@ -9,30 +9,30 @@ datasource db {
 }
 
 model Semaine {
-  id         Int       @id @default(autoincrement())
-  nom        String
-  dateDebut  DateTime
-  dateFin    DateTime
-  campeurs   Campeur[]
-  photos     Photo[]
-  createdAt  DateTime  @default(now())
+  id        Int       @id @default(autoincrement())
+  nom       String
+  dateDebut DateTime
+  dateFin   DateTime
+  campeurs  Campeur[]
+  photos    Photo[]
+  createdAt DateTime  @default(now())
 
   @@index([dateDebut, dateFin])
 }
 
 model Campeur {
-  id                   Int           @id @default(autoincrement())
-  prenom               String
-  nom                  String
-  semaine              Semaine       @relation(fields: [semaineId], references: [id])
-  semaineId            Int
-  compreFaceSubjectId  String?
-  statut               StatutEnrolement @default(AUCUN)
-  parents              Parent[]
-  photoTags            PhotoTag[]
-  visages              Visage[]
-  faceProfiles         FaceProfile[]
-  createdAt            DateTime      @default(now())
+  id                  Int              @id @default(autoincrement())
+  prenom              String
+  nom                 String
+  semaine             Semaine          @relation(fields: [semaineId], references: [id])
+  semaineId           Int
+  compreFaceSubjectId String?
+  statut              StatutEnrolement @default(AUCUN)
+  parents             Parent[]
+  photoTags           PhotoTag[]
+  visages             Visage[]
+  faceProfiles        FaceProfile[]
+  createdAt           DateTime         @default(now())
 
   @@index([semaineId])
 }
@@ -44,45 +44,48 @@ enum StatutEnrolement {
 }
 
 model Parent {
-  id                Int                @id @default(autoincrement())
-  email             String
-  prenom            String
-  nom               String
-  campeur           Campeur            @relation(fields: [campeurId], references: [id])
-  campeurId         Int
-  compteActif       Boolean            @default(false)
-  consentementBiometrie Boolean        @default(false)
-  consentementAt    DateTime?
-  magicLinks        MagicLink[]
-  pushSubscriptions PushSubscription[]
-  notifications     Notification[]
-  createdAt         DateTime           @default(now())
+  id                    Int                @id @default(autoincrement())
+  email                 String
+  prenom                String
+  nom                   String
+  campeur               Campeur            @relation(fields: [campeurId], references: [id])
+  campeurId             Int
+  compteActif           Boolean            @default(false)
+  consentementBiometrie Boolean            @default(false)
+  consentementAt        DateTime?
+  magicLinks            MagicLink[]
+  pushSubscriptions     PushSubscription[]
+  notifications         Notification[]
+  signalements          Signalement[]
+  createdAt             DateTime           @default(now())
 
   @@index([email])
   @@index([campeurId])
 }
 
 model Employe {
-  id            Int        @id @default(autoincrement())
-  email         String     @unique
-  prenom        String
-  nom           String
-  passwordHash  String
-  role          RoleEmploye
-  photosUploaded Photo[]   @relation("uploader")
-  photosApproved Photo[]   @relation("approver")
+  id             Int             @id @default(autoincrement())
+  email          String          @unique
+  prenom         String
+  nom            String
+  passwordHash   String
+  role           RoleEmploye
+  photosUploaded Photo[]         @relation("uploader")
+  photosApproved Photo[]         @relation("approver")
   passwordResets PasswordReset[]
-  createdAt     DateTime   @default(now())
+  tokenVersion   Int             @default(0) // incrémenté pour invalider les sessions (JWT) en cours
+  createdAt      DateTime        @default(now())
 }
 
 model PasswordReset {
-  id        Int      @id @default(autoincrement())
-  token     String   @unique @default(cuid())
-  employe   Employe  @relation(fields: [employeId], references: [id])
+  id        Int       @id @default(autoincrement())
+  token     String    @unique @default(cuid())
+  tokenHash String?   @unique // SHA-256 du jeton ; remplacera `token` (jamais stocké en clair)
+  employe   Employe   @relation(fields: [employeId], references: [id])
   employeId Int
   expiresAt DateTime
   usedAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([employeId])
 }
@@ -94,22 +97,25 @@ enum RoleEmploye {
 }
 
 model Photo {
-  id            Int          @id @default(autoincrement())
+  id            Int            @id @default(autoincrement())
   fichierPath   String
   thumbnailPath String?
-  uploadedBy    Employe      @relation("uploader", fields: [uploadedById], references: [id])
+  uploadedBy    Employe        @relation("uploader", fields: [uploadedById], references: [id])
   uploadedById  Int
-  uploadedAt    DateTime     @default(now())
-  statut        StatutPhoto  @default(PENDING)
-  iaTraitee     Boolean      @default(false)
-  semaine       Semaine?     @relation(fields: [semaineId], references: [id])
+  uploadedAt    DateTime       @default(now())
+  statut        StatutPhoto    @default(PENDING)
+  iaTraitee     Boolean        @default(false)
+  iaTentatives  Int            @default(0) // échecs d'analyse consécutifs
+  iaErreur      String? // dernière erreur d'analyse
+  semaine       Semaine?       @relation(fields: [semaineId], references: [id])
   semaineId     Int?
-  approuvePar   Employe?     @relation("approver", fields: [approuveParId], references: [id])
+  approuvePar   Employe?       @relation("approver", fields: [approuveParId], references: [id])
   approuveParId Int?
   approuveAt    DateTime?
   tags          PhotoTag[]
   visages       Visage[]
   notifications Notification[]
+  signalements  Signalement[]
 
   @@index([statut])
   @@index([semaineId])
@@ -123,13 +129,13 @@ enum StatutPhoto {
 }
 
 model PhotoTag {
-  id                 Int      @id @default(autoincrement())
-  photo              Photo    @relation(fields: [photoId], references: [id])
-  photoId            Int
-  campeur            Campeur  @relation(fields: [campeurId], references: [id])
-  campeurId          Int
-  confidence         Float
-  confirmeParHumain  Boolean  @default(false)
+  id                Int     @id @default(autoincrement())
+  photo             Photo   @relation(fields: [photoId], references: [id])
+  photoId           Int
+  campeur           Campeur @relation(fields: [campeurId], references: [id])
+  campeurId         Int
+  confidence        Float
+  confirmeParHumain Boolean @default(false)
 
   @@unique([photoId, campeurId])
   @@index([campeurId])
@@ -156,12 +162,12 @@ model Visage {
 }
 
 model FaceProfile {
-  id          Int         @id @default(autoincrement())
-  campeur     Campeur     @relation(fields: [campeurId], references: [id])
-  campeurId   Int
-  type        TypeProfile
-  fichierPath String
-  enregistreAt DateTime   @default(now())
+  id           Int         @id @default(autoincrement())
+  campeur      Campeur     @relation(fields: [campeurId], references: [id])
+  campeurId    Int
+  type         TypeProfile
+  fichierPath  String
+  enregistreAt DateTime    @default(now())
 
   @@index([campeurId])
 }
@@ -172,22 +178,23 @@ enum TypeProfile {
 }
 
 model MagicLink {
-  id        Int      @id @default(autoincrement())
-  token     String   @unique @default(cuid())
-  parent    Parent   @relation(fields: [parentId], references: [id])
+  id        Int       @id @default(autoincrement())
+  token     String    @unique @default(cuid())
+  tokenHash String?   @unique // SHA-256 du jeton ; remplacera `token` (jamais stocké en clair)
+  parent    Parent    @relation(fields: [parentId], references: [id])
   parentId  Int
   expiresAt DateTime
   usedAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([parentId])
 }
 
 model PushSubscription {
-  id        Int    @id @default(autoincrement())
-  parent    Parent @relation(fields: [parentId], references: [id])
+  id        Int      @id @default(autoincrement())
+  parent    Parent   @relation(fields: [parentId], references: [id])
   parentId  Int
-  endpoint  String @unique
+  endpoint  String   @unique
   p256dh    String
   auth      String
   createdAt DateTime @default(now())
@@ -204,6 +211,99 @@ model Notification {
   type     String   @default("new_photo")
   sentAt   DateTime @default(now())
 
+  @@unique([parentId, photoId])
   @@index([parentId, sentAt])
   @@index([photoId])
+}
+
+// Journal d'audit. acteurId et cibleId SANS clé étrangère : la trace doit
+// survivre à la suppression de l'acteur ou de la cible.
+model AuditLog {
+  id         Int        @id @default(autoincrement())
+  createdAt  DateTime   @default(now())
+  acteurType ActeurType
+  acteurId   Int?
+  action     String
+  cibleType  String
+  cibleId    Int?
+  detail     Json?
+
+  @@index([createdAt])
+  @@index([cibleType, cibleId])
+}
+
+enum ActeurType {
+  EMPLOYE
+  PARENT
+  SYSTEME
+}
+
+// Preuve de consentement. parentId et campeurId SANS clé étrangère, et courriel
+// recopié : la preuve doit survivre à la suppression du parent et du campeur.
+model ConsentementHistorique {
+  id          Int                 @id @default(autoincrement())
+  createdAt   DateTime            @default(now())
+  parentId    Int
+  campeurId   Int
+  parentEmail String
+  type        TypeConsentement
+  valeur      Boolean
+  origine     OrigineConsentement
+
+  @@index([parentId])
+  @@index([campeurId])
+}
+
+enum TypeConsentement {
+  PHOTO_REFERENCE
+  BIOMETRIE
+}
+
+enum OrigineConsentement {
+  PARENT
+  ADMIN
+}
+
+// File des suppressions de gabarits CompreFace à rejouer (CompreFace injoignable
+// au moment du retrait du consentement). traiteAt nul = encore à faire.
+model SuppressionGabarit {
+  id                  Int       @id @default(autoincrement())
+  compreFaceSubjectId String
+  createdAt           DateTime  @default(now())
+  tentatives          Int       @default(0)
+  derniereErreur      String?
+  traiteAt            DateTime?
+
+  @@index([traiteAt])
+}
+
+// Signalement d'une photo par un parent. traiteParId = id d'employé, SANS clé étrangère.
+model Signalement {
+  id          Int               @id @default(autoincrement())
+  createdAt   DateTime          @default(now())
+  photo       Photo             @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  photoId     Int
+  parent      Parent?           @relation(fields: [parentId], references: [id], onDelete: SetNull)
+  parentId    Int?
+  motif       MotifSignalement
+  commentaire String?
+  statut      StatutSignalement @default(OUVERT)
+  traiteParId Int?
+  traiteAt    DateTime?
+
+  @@index([statut])
+  @@index([photoId])
+  @@index([parentId])
+}
+
+enum MotifSignalement {
+  PAS_MON_ENFANT
+  DEMANDE_RETRAIT
+  AUTRE
+}
+
+enum StatutSignalement {
+  OUVERT
+  TRAITE
+  REJETE
 }

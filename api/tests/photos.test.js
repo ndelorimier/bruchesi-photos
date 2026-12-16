@@ -9,7 +9,9 @@ jest.mock('@prisma/client', () => {
     photo: { create: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
     photoTag: { findMany: jest.fn(), deleteMany: jest.fn(), createMany: jest.fn() },
     notification: { createMany: jest.fn() },
-    parent: { findMany: jest.fn() },
+    parent: { findMany: jest.fn(), findFirst: jest.fn().mockResolvedValue({ id: 1 }) },
+    // relecture de l'employé par requireAuth (existence, rôle, version de jeton)
+    employe: { findUnique: jest.fn().mockResolvedValue({ id: 99, role: 'APPROBATEUR', tokenVersion: 0 }) },
     pushSubscription: { findMany: jest.fn() },
     $connect: jest.fn(),
     $disconnect: jest.fn(),

@@ -179,10 +179,12 @@ async function changePassword() {
     return;
   }
   try {
-    await axios.put('/api/employes/password', {
+    const res = await axios.put('/api/employes/password', {
       currentPassword: pwd.value.current,
       newPassword: pwd.value.next,
     });
+    // Le changement ferme les anciennes sessions : on adopte le nouveau jeton.
+    if (res.data?.token) auth.setToken(res.data.token);
     msg.value = { ok: true, text: '✓ Mot de passe mis à jour.' };
     pwd.value = { current: '', next: '', confirm: '' };
   } catch (err) {

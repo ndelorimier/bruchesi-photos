@@ -37,6 +37,7 @@
       </label>
 
       <p v-if="success" class="text-green-600 text-sm text-center">✓ Enrôlé avec succès !</p>
+      <p v-if="sansConsentement" class="text-amber-700 text-sm text-center">Photo enregistrée, mais la reconnaissance faciale reste désactivée : le parent n'a pas donné son consentement.</p>
       <p v-if="error" class="text-red-600 text-sm text-center">{{ error }}</p>
 
       <button @click="suivant" class="w-full rounded-lg py-2.5 text-sm font-semibold"
@@ -68,6 +69,7 @@ const query = ref('');
 const results = ref([]);
 const campeur = ref(null);
 const success = ref(false);
+const sansConsentement = ref(false);
 const error = ref('');
 
 const hasParentPhoto = computed(() => campeur.value?.faceProfiles?.some(p => p.type === 'PARENT_SUBMIT'));
@@ -99,12 +101,14 @@ function uploadSelfie(e) {
 async function enrollSelfie(blob) {
   error.value = '';
   success.value = false;
+  sansConsentement.value = false;
   const form = new FormData();
   form.append('file', blob, 'selfie.jpg');
   form.append('type', 'SELFIE_STATION');
   try {
-    await axios.post(`/api/campeurs/${campeur.value.id}/enroll-profile`, form);
-    success.value = true;
+    const res = await axios.post(`/api/campeurs/${campeur.value.id}/enroll-profile`, form);
+    if (res.data?.enrole === false) sansConsentement.value = true;
+    else success.value = true;
     if (!campeur.value.faceProfiles) campeur.value.faceProfiles = [];
     campeur.value.faceProfiles.push({ type: 'SELFIE_STATION' });
   } catch {

@@ -7,7 +7,8 @@ process.env.PHOTOS_PATH = '/tmp/test-photos';
 jest.mock('@prisma/client', () => {
   const m = {
     photo: { findUnique: jest.fn(), findMany: jest.fn() },
-    parent: { findMany: jest.fn() },
+    // findFirst : relecture du parent par requireAuth (le compte doit encore exister)
+    parent: { findMany: jest.fn(), findFirst: jest.fn().mockResolvedValue({ id: 1 }) },
     notification: { findMany: jest.fn() },
     $connect: jest.fn(),
     $disconnect: jest.fn(),

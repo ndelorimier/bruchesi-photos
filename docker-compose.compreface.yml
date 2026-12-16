@@ -2,14 +2,21 @@
 # Démarrer :  docker-compose -f docker-compose.compreface.yml up -d
 #
 # Après démarrage (2-3 min, le moteur IA charge ses modèles) :
-#   1. Ouvrir http://<IP_DU_NAS>:8000 (interface admin) depuis le réseau local
+#   1. Ouvrir http://localhost:8000 (interface admin) via un tunnel SSH vers le NAS
 #   2. Créer un compte → créer une application → service "Recognition"
 #   3. Copier la clé API dans .env → COMPREFACE_API_KEY=xxx
 #   4. Redémarrer le service app : docker-compose restart app
 #
 # Versions figées (reproductibilité) + limites mémoire (protège l'app sur le
 # DS1520+ 8 Go). Le port 8000 n'est PAS routé par le tunnel Cloudflare : il
-# reste accessible uniquement sur le réseau local, jamais depuis Internet.
+# est publié sur 127.0.0.1 du NAS seulement (l'API le joint par le réseau Docker :
+# http://compreface:8000, sans passer par le port publié). Pour l'interface admin
+# depuis un poste : ssh -L 8000:127.0.0.1:8000 user@nas puis http://localhost:8000
+#
+# Mot de passe de la base CompreFace : variable COMPREFACE_DB_PASSWORD (.env).
+# Valeur par défaut = l'ancienne ("compreface") : POSTGRES_PASSWORD n'est lu qu'à
+# l'initialisation du volume cf_pg_data, donc un changement sans ALTER USER
+# casserait une base déjà créée. Voir .env.example pour la rotation.
 
 version: '3.9'
 
@@ -26,7 +33,7 @@ services:
       - bruchesi-net
     environment:
       POSTGRES_USER: compreface
-      POSTGRES_PASSWORD: compreface
+      POSTGRES_PASSWORD: ${COMPREFACE_DB_PASSWORD:-compreface}
       POSTGRES_DB: facerecognition
     volumes:
       - cf_pg_data:/var/lib/postgresql/data
@@ -59,7 +66,7 @@ services:
       - bruchesi-net
     environment:
       POSTGRES_USER: compreface
-      POSTGRES_PASSWORD: compreface
+      POSTGRES_PASSWORD: ${COMPREFACE_DB_PASSWORD:-compreface}
       POSTGRES_URL: jdbc:postgresql://compreface-db:5432/facerecognition
       SPRING_PROFILES_ACTIVE: dev
       ENABLE_EMAIL_SERVER: "false"
@@ -80,7 +87,7 @@ services:
       - bruchesi-net
     environment:
       POSTGRES_USER: compreface
-      POSTGRES_PASSWORD: compreface
+      POSTGRES_PASSWORD: ${COMPREFACE_DB_PASSWORD:-compreface}
       POSTGRES_URL: jdbc:postgresql://compreface-db:5432/facerecognition
       SPRING_PROFILES_ACTIVE: dev
       ENABLE_EMAIL_SERVER: "false"
@@ -90,7 +97,7 @@ services:
       compreface-core:
         condition: service_healthy
 
-  # Proxy : expose l'API + l'admin CompreFace sur le port 8000 (réseau local)
+  # Proxy : expose l'API + l'admin CompreFace sur le port 8000 (127.0.0.1 du NAS)
   # → dans .env : COMPREFACE_URL=http://compreface:8000 (résolu via bruchesi-net)
   compreface:
     image: nginx:alpine
@@ -99,7 +106,7 @@ services:
     networks:
       - bruchesi-net
     ports:
-      - "8000:80"
+      - "127.0.0.1:8000:80"
     volumes:
       - ./nginx/compreface-proxy.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:

@@ -46,7 +46,17 @@ app.use('/api/photos', require('./routes/photos'));
 app.use('/api/parents', require('./routes/parents'));
 app.use('/api/push', require('./routes/push'));
 
-app.get('/api/health', (req, res) => res.json({ ok: true }));
+// Santé : { ok: true } inchangé (le healthcheck docker ne regarde que le code HTTP 2xx) ;
+// 503 si la base ne répond pas.
+app.get('/api/health', async (req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[health] base de données injoignable:', err.message);
+    res.status(503).json({ ok: false });
+  }
+});
 
 // Gestionnaire d'erreurs final — renvoie du JSON (et pas la page HTML 500 d'Express).
 // Gère notamment les rejets multer (fichier trop gros / format non supporté).
@@ -85,11 +95,22 @@ async function start() {
   await prisma.$connect();
   require('./services/faceQueue').startWorker();
   require('./services/retention').startRetention();
-  app.listen(PORT, () => console.log(`API running on port ${PORT}`));
+  server = app.listen(PORT, () => console.log(`API running on port ${PORT}`));
 }
 
+let server = null;
+let arretEnCours = false;
 async function shutdown() {
-  await prisma.$disconnect();
+  if (arretEnCours) return;
+  arretEnCours = true;
+  // Filet : si des connexions restent ouvertes, ne pas bloquer l'arrêt de Docker (10 s par défaut)
+  setTimeout(() => process.exit(1), 8000).unref();
+  try {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    await prisma.$disconnect();
+  } catch (err) {
+    console.error('Erreur à l\'arrêt:', err);
+  }
   process.exit(0);
 }
 process.on('SIGTERM', shutdown);
