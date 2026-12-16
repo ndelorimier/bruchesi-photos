@@ -1,21 +1,33 @@
 <template>
-  <div class="fixed inset-0 z-50 bg-black flex flex-col select-none touch-none overscroll-contain">
+  <div
+    ref="racine"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Visionneuse de photos"
+    tabindex="-1"
+    class="sur-encre fixed inset-0 z-50 flex touch-none select-none flex-col overscroll-contain bg-encre text-creme outline-none focus-visible:shadow-none"
+  >
     <!-- Barre du haut -->
-    <div class="flex items-center justify-between px-3 py-2.5 text-white shrink-0 bg-black/60"
-      style="padding-top: calc(0.625rem + env(safe-area-inset-top))">
-      <button @click="fermer" class="p-2 -m-1 text-2xl leading-none hover:text-gray-300" aria-label="Fermer">✕</button>
-      <span class="text-sm text-gray-300">{{ index + 1 }} / {{ photos.length }}</span>
-      <button @click="telecharger" :disabled="dlBusy"
-        class="p-2 -m-1 text-sm font-medium text-white hover:text-gray-300 disabled:opacity-40 flex items-center gap-1"
-        aria-label="Enregistrer la photo">
-        {{ dlBusy ? '…' : '⬇ Enregistrer' }}
-      </button>
+    <div class="flex shrink-0 items-center justify-between px-2.5 py-2.5"
+      style="padding-top: calc(10px + env(safe-area-inset-top))">
+      <button
+        type="button" aria-label="Fermer et revenir à la galerie"
+        class="flex h-cible w-cible cursor-pointer items-center justify-center rounded-pastille border-0 bg-transparent text-creme hover:bg-encre-survol"
+        @click="fermer"
+      ><BaseIcon name="fermer" stroke-width="2.2" /></button>
+      <p aria-hidden="true" class="m-0 text-lg font-extrabold tabular-nums">
+        {{ index + 1 }} <span class="text-encre-brume">/ {{ photos.length }}</span>
+      </p>
+      <span class="w-cible" />
     </div>
+    <p class="sr-only" aria-live="polite" aria-atomic="true">
+      Photo {{ index + 1 }} sur {{ photos.length }}. {{ noms }}. {{ dateStr }}
+    </p>
 
     <!-- Zone image (zoom pincer / double-tap, balayage pour naviguer) -->
     <div
       ref="zone"
-      class="relative flex-1 overflow-hidden flex items-center justify-center"
+      class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden"
       @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp"
       @dblclick="onDblClick" @wheel.prevent="onWheel"
     >
@@ -23,40 +35,61 @@
         v-if="objUrl"
         ref="imgEl"
         :src="objUrl"
-        alt="Photo"
-        class="max-w-full max-h-full object-contain will-change-transform"
-        :class="{ 'transition-transform duration-200': !gesteEnCours }"
+        :alt="noms ? `Photo de ${noms}` : 'Photo du camp'"
+        class="max-h-full max-w-full object-contain will-change-transform"
+        :class="{ 'motion-safe:transition-transform motion-safe:duration-200': !gesteEnCours }"
         :style="{ transform: `translate(${tx}px, ${ty}px) scale(${scale})` }"
         draggable="false"
       />
-      <div v-else-if="erreurImg" class="text-center text-gray-300 px-8 space-y-3">
-        <p class="text-sm">Impossible de charger la photo.</p>
-        <button @click="charger(index)" class="bg-white/10 hover:bg-white/20 rounded-lg px-4 py-2 text-sm">↻ Réessayer</button>
+      <div v-else-if="erreurImg" role="alert" class="flex flex-col items-center gap-3 px-8 text-center">
+        <p class="m-0 text-base">Cette photo n'a pas pu être chargée.</p>
+        <BaseButton variant="fantome" size="sm" icon="recharger" on-dark @click="charger(index)">Réessayer</BaseButton>
       </div>
-      <div v-else class="w-10 h-10 border-4 border-white/20 border-t-white rounded-full animate-spin"></div>
+      <div v-else aria-busy="true" class="h-full w-full max-w-3xl p-4"><Skeleton shape="block" height="100%" class="opacity-20" /></div>
 
-      <!-- Flèches (desktop surtout ; sur mobile on balaie) -->
-      <button v-if="index > 0" @click.stop="precedente"
-        class="absolute left-1 top-1/2 -translate-y-1/2 text-white/70 hover:text-white text-4xl px-2 py-4"
-        aria-label="Photo précédente">‹</button>
-      <button v-if="index < photos.length - 1" @click.stop="suivante"
-        class="absolute right-1 top-1/2 -translate-y-1/2 text-white/70 hover:text-white text-4xl px-2 py-4"
-        aria-label="Photo suivante">›</button>
+      <!-- Flèches (ordinateur surtout ; sur mobile on balaie) -->
+      <button v-if="index > 0" type="button" aria-label="Photo précédente" class="fleche left-2" @click.stop="precedente">
+        <BaseIcon name="chevron-gauche" :size="22" stroke-width="2.4" />
+      </button>
+      <button v-if="index < photos.length - 1" type="button" aria-label="Photo suivante" class="fleche right-2" @click.stop="suivante">
+        <BaseIcon name="chevron-droite" :size="22" stroke-width="2.4" />
+      </button>
     </div>
 
-    <!-- Légende -->
-    <div class="px-4 py-3 text-center shrink-0 bg-black/60"
-      style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom))">
-      <p v-if="noms" class="text-white text-sm font-medium">{{ noms }}</p>
-      <p v-if="dateStr" class="text-gray-400 text-xs mt-0.5">{{ dateStr }}</p>
-      <p v-if="dlErreur" class="text-red-400 text-xs mt-1">{{ dlErreur }}</p>
+    <!-- Légende et actions -->
+    <div class="shrink-0 px-6 pt-4" style="padding-bottom: calc(12px + env(safe-area-inset-bottom))">
+      <div class="mx-auto flex max-w-5xl flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+          <p v-if="noms" class="m-0 truncate text-[19px] font-extrabold leading-snug tracking-titre">{{ noms }}</p>
+          <p v-if="dateStr" class="m-0 text-[15px] leading-snug text-encre-brume">{{ dateStr }}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <div class="flex w-full gap-2.5 sm:w-auto">
+            <BaseButton variant="feu" icon="telecharger" class="flex-1 !px-4" on-dark :loading="dlBusy" loading-label="Téléchargement en cours" @click="telecharger">
+              Enregistrer
+            </BaseButton>
+            <BaseButton v-if="partagePossible" variant="fantome" icon="partager" class="flex-1 !px-4" on-dark :loading="partageBusy" loading-label="Préparation du partage" @click="partager">
+              Partager
+            </BaseButton>
+          </div>
+          <BaseButton variant="lien" size="sm" on-dark @click="signalementOuvert = true">Signaler cette photo</BaseButton>
+        </div>
+      </div>
     </div>
+
+    <SignalementModal v-if="photo" v-model:open="signalementOuvert" :photo-id="photo.id" />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import axios from 'axios';
+import BaseButton from './base/BaseButton.vue';
+import BaseIcon from './base/BaseIcon.vue';
+import Skeleton from './base/Skeleton.vue';
+import SignalementModal from './parents/SignalementModal.vue';
+import { datePhoto, enumerer, heureEnLettres, jourEnLettres, prenomsPhoto } from './parents/texte';
+import { useToast } from '../composables/useToast';
 
 const props = defineProps({
   photos: { type: Array, required: true },
@@ -68,7 +101,10 @@ const index = ref(Math.min(Math.max(props.startIndex, 0), props.photos.length - 
 const objUrl = ref('');
 const erreurImg = ref(false);
 const dlBusy = ref(false);
-const dlErreur = ref('');
+const partageBusy = ref(false);
+const signalementOuvert = ref(false);
+const toast = useToast();
+const racine = ref(null);
 const zone = ref(null);
 const imgEl = ref(null);
 
@@ -76,12 +112,10 @@ const estIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 const photo = computed(() => props.photos[index.value]);
-const noms = computed(() =>
-  [...new Set((photo.value?.tags || []).map(t => t.campeur?.prenom).filter(Boolean))].join(', ')
-);
+const noms = computed(() => enumerer(prenomsPhoto(photo.value)));
 const dateStr = computed(() => {
-  const d = photo.value?.approuveAt || photo.value?.createdAt;
-  return d ? new Date(d).toLocaleDateString('fr-CA', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  const d = datePhoto(photo.value);
+  return d ? `Publiée : ${jourEnLettres(d).toLowerCase()} · ${heureEnLettres(d)}` : '';
 });
 
 // ————— Chargement des images —————
@@ -148,22 +182,41 @@ async function charger(i) {
   }
 }
 
-watch(index, i => { resetZoom(); charger(i); }, { immediate: true });
+// Pas de `immediate` ici : `resetZoom` lit des refs déclarées plus bas, l'appel échouait
+// à l'ouverture et la première photo ne se chargeait pas.
+watch(index, i => { resetZoom(); charger(i); });
+charger(index.value);
 
 function fermer() { emit('close'); }
 function precedente() { if (index.value > 0) index.value--; }
 function suivante() { if (index.value < props.photos.length - 1) index.value++; }
 
+// Partage de fichiers par la feuille du téléphone (absent de la plupart des ordinateurs).
+const partagePossible = (() => {
+  try {
+    return !!navigator.canShare?.({ files: [new File([''], 'photo.jpg', { type: 'image/jpeg' })] });
+  } catch { return false; }
+})();
+
+// Dernière originale reçue, gardée en mémoire : si le téléphone refuse le partage parce
+// que le téléchargement a été trop long, un second toucher partage aussitôt.
+let dernierFichier = null; // { id, fichier }
+
+async function fichierOriginal(p) {
+  if (dernierFichier?.id === p.id) return dernierFichier.fichier;
+  const res = await axios.get(`/api/photos/file/${p.id}`, { responseType: 'blob' });
+  const fichier = new File([res.data], `bruchesi-photo-${p.id}.jpg`, { type: res.data.type || 'image/jpeg' });
+  dernierFichier = { id: p.id, fichier };
+  return fichier;
+}
+
 // « Enregistrer » : sur iPhone/iPad, <a download> d'un object URL est peu fiable
 // (silencieux en PWA installée, jamais dans Photos). La feuille de partage
 // native permet « Enregistrer l'image » → Photos. Repli : téléchargement classique.
 async function telecharger() {
-  dlErreur.value = '';
   dlBusy.value = true;
   try {
-    const p = photo.value;
-    const res = await axios.get(`/api/photos/file/${p.id}`, { responseType: 'blob' });
-    const fichier = new File([res.data], `bruchesi-photo-${p.id}.jpg`, { type: res.data.type || 'image/jpeg' });
+    const fichier = await fichierOriginal(photo.value);
     if (estIOS && navigator.canShare?.({ files: [fichier] })) {
       try {
         await navigator.share({ files: [fichier] });
@@ -173,7 +226,7 @@ async function telecharger() {
         // NotAllowedError (activation expirée) ou autre → repli téléchargement
       }
     }
-    const url = URL.createObjectURL(res.data);
+    const url = URL.createObjectURL(fichier);
     const a = document.createElement('a');
     a.href = url;
     a.download = fichier.name;
@@ -181,9 +234,23 @@ async function telecharger() {
     // Révocation différée : Safari lit l'URL blob APRÈS le click.
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   } catch {
-    dlErreur.value = 'Erreur lors du téléchargement.';
+    toast.error('La photo n\'a pas pu être enregistrée. Vérifiez votre connexion, puis réessayez.');
   } finally {
     dlBusy.value = false;
+  }
+}
+
+async function partager() {
+  partageBusy.value = true;
+  try {
+    const fichier = await fichierOriginal(photo.value);
+    await navigator.share({ files: [fichier] });
+  } catch (err) {
+    if (err?.name === 'AbortError') return; // le parent a fermé la feuille de partage
+    if (err?.name === 'NotAllowedError') toast.info('La photo est prête : touchez « Partager » encore une fois.');
+    else toast.error('Le partage n\'a pas fonctionné. Vérifiez votre connexion, puis réessayez.');
+  } finally {
+    partageBusy.value = false;
   }
 }
 
@@ -346,21 +413,53 @@ function onWheel(e) {
 }
 
 function onKey(e) {
+  if (signalementOuvert.value) return; // la fenêtre du dessus gère son propre clavier
   if (e.key === 'Escape') fermer();
   else if (e.key === 'ArrowLeft') precedente();
   else if (e.key === 'ArrowRight') suivante();
+  else if (e.key === 'Tab') garderFocus(e);
 }
+
+// Tab et Maj+Tab tournent à l'intérieur de la visionneuse.
+function garderFocus(e) {
+  const actif = document.activeElement;
+  if (actif?.closest?.('[data-hors-piege]')) return; // messages affichés par-dessus
+  const liste = [...racine.value.querySelectorAll('button:not([disabled])')];
+  const premier = liste[0];
+  const dernier = liste[liste.length - 1];
+  const dehors = !racine.value.contains(actif) || actif === racine.value;
+  if (e.shiftKey && (actif === premier || dehors)) { e.preventDefault(); dernier.focus(); }
+  else if (!e.shiftKey && (actif === dernier || dehors)) { e.preventDefault(); premier.focus(); }
+}
+
+// À la première ou à la dernière photo, la flèche disparaît avec le focus : on le garde ici.
+watch(index, async () => {
+  await nextTick();
+  if (racine.value && !racine.value.contains(document.activeElement)) racine.value.focus();
+});
 
 // Bouton retour Android / swipe-back iOS : ferme la visionneuse au lieu de
 // quitter la galerie. On empile une entrée d'historique à l'ouverture ; la
-// dépiler (popstate) ferme ; fermer par ✕/Escape dépile pour rester cohérent.
+// dépiler (popstate) ferme ; fermer par le bouton ou Échap dépile pour rester cohérent.
 let fermeeParHistorique = false;
-function onPop() { fermeeParHistorique = true; emit('close'); }
+let adresseOuverture = '';
+let origine = null;
+
+function empiler() { history.pushState({ ...(history.state || {}), lightbox: true }, ''); }
+function onPop() {
+  // Formulaire de signalement ouvert : « retour » ne ferme que lui.
+  if (signalementOuvert.value) { signalementOuvert.value = false; empiler(); return; }
+  fermeeParHistorique = true;
+  emit('close');
+}
 
 onMounted(() => {
   window.addEventListener('keydown', onKey);
   document.body.style.overflow = 'hidden';
-  history.pushState({ ...(history.state || {}), lightbox: true }, '');
+  adresseOuverture = location.href;
+  empiler();
+  origine = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  racine.value.focus();
   window.addEventListener('popstate', onPop);
 });
 onUnmounted(() => {
@@ -370,6 +469,14 @@ onUnmounted(() => {
   fermee = true; // les fetch encore en vol révoqueront leur URL eux-mêmes
   for (const url of cache.values()) URL.revokeObjectURL(url);
   cache.clear();
-  if (!fermeeParHistorique) history.back();
+  // Session expirée : le routeur est déjà ailleurs, ne pas revenir en arrière.
+  if (!fermeeParHistorique && location.href === adresseOuverture) history.back();
+  if (origine && document.contains(origine)) origine.focus({ preventScroll: true });
 });
 </script>
+
+<style scoped>
+.fleche {
+  @apply absolute top-1/2 flex h-cible w-cible -translate-y-1/2 cursor-pointer items-center justify-center rounded-pastille border-0 bg-encre text-creme hover:bg-encre-survol;
+}
+</style>

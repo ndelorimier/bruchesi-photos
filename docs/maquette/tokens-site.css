@@ -1,0 +1,341 @@
+/* ============================================================
+   JETONS DE MARQUE — Camp Bruchési
+   Source unique. Aucune bibliothèque de composants, aucun preset,
+   aucun Tailwind. Tout le CSS du site dérive de ce fichier.
+
+   Palette et typographie : direction F « L'affiche du lac »
+   (passage du 29 septembre 2026, étape 1 : jetons et fondations).
+   ============================================================ */
+:root{
+  /* --- Couleurs de marque --- */
+  --creme:    #F4EDE0;  /* fond de page */
+  --sable:    #EAE0CE;
+  --papier:   #FFFCF6;
+  --encre:    #14233A;  /* texte et fonds sombres */
+  --encre-lumiere: #DCE3EC;
+  --encre-brume:   #C9D3DF;
+  --ciel:     #A8D0E8;
+  --feu:      #E4642B;  /* actions, accents */
+  --feu-doux: #EFA57C;  /* grandes surfaces des pages intérieures */
+  --feu-texte:#B4461A;  /* orange lisible sur crème */
+  --fantome:  #1D3250;  /* motif géant décoratif sur encre (aria-hidden) */
+  --blanc:    #fff;
+  --noir:     #000;
+
+  /*
+   * CONTRASTES MESURÉS (direction F, 29 septembre 2026). À relire avant de
+   * poser du texte sur un aplat.
+   *   encre sur feu ............ 4,62:1  OK
+   *   crème sur feu ............ 2,93:1  ⛔ INTERDIT pour du texte
+   *   feu-texte sur crème ...... 4,71:1  OK
+   *   feu-texte sur sable ...... 4,19:1  ⛔ interdit
+   *   feu sur encre ............ 4,62:1  OK
+   *   encre sur ciel ........... 9,65:1  OK
+   *   encre sur feu-doux ....... 7,77:1  OK
+   *   encre-60 sur crème ....... 7,95:1  OK
+   *   feu-texte sur ciel ....... 3,36:1  grand texte seulement
+   *   feu-texte sur feu-doux ... 2,70:1  ⛔ interdit
+   *   crème sur encre .......... 4,62:1+ OK (focus sur fonds sombres)
+   *   --fantome sur encre ...... 1,22:1  décoratif (aria-hidden), jamais du texte
+   */
+
+  /* --- Opacités de marque (suffixe = pourcentage d'opacité arrondi) --- */
+  --encre-80: #14233ACC;
+  /**
+   * `--encre-60` EST OPAQUE DEPUIS LE 29 SEPTEMBRE 2026 : #3D4859, la valeur
+   * nommée par la direction F. Avant, c'était l'encre à 60 % d'opacité, qui
+   * mesurait 4,21:1 sur crème (sous le 4,5:1 exigé) ; l'aplat opaque mesure
+   * 7,95:1. Le nom est resté, donc les `.note` du site en profitent sans qu'on
+   * les touche — c'est la dette d'accessibilité qui décrivait `--encre-66`
+   * ci-dessous, réglée d'un coup. `--encre-66` n'a plus de raison d'exister
+   * pour du NOUVEAU texte : préférer `--encre-60`.
+   */
+  --encre-66: #14233AA8;
+  --encre-60: #3D4859;
+  --encre-40: #14233A66;
+  --encre-37: #14233A5E;
+  --encre-33: #14233A55;
+  --encre-15: #14233A26;
+  --encre-12: #14233A1F;
+  --encre-8:  #14233A14;
+
+  --creme-73: #F4EDE0BB;
+  --creme-53: #F4EDE088;
+  --creme-47: #F4EDE077;
+  --creme-27: #F4EDE044;
+  --creme-25: #F4EDE040;
+  --creme-13: #F4EDE022;
+  --creme-7:  #F4EDE012;
+
+
+  --blanc-87: #ffffffDD;
+  --blanc-73: #ffffffBB;
+  --blanc-67: #ffffffAA;
+  --blanc-12: #ffffff1F;
+
+  /* --- Couleurs sémantiques --- */
+  /**
+   * `--feu-bouton` est aligné sur `--feu-texte` (#B4461A) depuis le passage à la
+   * direction F : texte blanc dessus, environ 5,5:1, au-dessus du 4,5:1 exigé
+   * (l'ancien --feu-bouton avait été assombri à la main pour cela le 27 septembre).
+   *
+   * Les ombres de relief du bouton biseauté (--feu-bouton-ombre, --feu-ombre, --creme-ombre,
+   * --encre-ombre) ont été RETIRÉES le 29 septembre 2026 (étape 3A) : les boutons sont des
+   * pastilles plates. Ne pas les recréer.
+   */
+  --feu-bouton:       var(--feu-texte);
+  --lac-surface:    #2E6FA8;  /* haut du dégradé du lac */
+  --ruban:          #EBDCBB99; /* ruban adhésif des polaroïds */
+  --gabarit-rayure: #DCE9F5;  /* rayures des gabarits photo */
+  --gabarit-fond:   #E9F2FA;
+
+  /* --- Paliers de disponibilité --- */
+  --dispo-ok-fond:        #E4F2E4;
+  --dispo-ok-texte:       #2C6B33;
+  --dispo-presque-fond:   #FDEEDF;
+  --dispo-presque-texte:  #A9541D;
+  --dispo-complet-fond:   #EDEDED;
+  --dispo-complet-texte:  #6B6B6B;
+  /* Avant l'ouverture des inscriptions (« Ouverture le 15 novembre ») : encre sur ciel, 9,65:1. */
+  --dispo-bientot-fond:   var(--ciel);
+  --dispo-bientot-texte:  var(--encre);
+
+  /* --- Focus ---
+   * Décision de Nicolas : deux couleurs, selon le fond. `--feu` mesure 2,93:1
+   * sur crème et 2,09:1 sur ciel, sous le 3:1 d'un indicateur de focus ; il ne
+   * sert donc que sur les fonds sombres (encre). Partout ailleurs : encre. */
+  --focus-largeur: 3px;
+  --focus-decalage: 3px;
+  --focus-clair:  var(--creme);  /* sur fonds encre (le feu tombait à 1:1 sur un bouton feu posé sur encre) */
+  --focus-sombre: var(--encre);  /* sur crème, papier, sable, ciel, feu, feu-doux */
+  /* Halo : deuxième ton, à l'extérieur de l'anneau, pour que l'indicateur
+     reste visible quel que soit le fond voisin. `box-shadow` n'est pas animé. */
+  --focus-halo: 6px;
+  --focus-halo-clair:  var(--creme);  /* halo autour de l'anneau encre */
+  --focus-halo-sombre: var(--encre);  /* halo autour de l'anneau crème */
+
+  /* --- Mouvement --- */
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --soft:   cubic-bezier(.22, .61, .36, 1);
+  --sortie: cubic-bezier(.2, .7, .2, 1);   /* arrivées et survols des maquettes F */
+  --zoom:   cubic-bezier(.2, .6, .2, 1);   /* zoom lent de la photo d'ouverture */
+  --depart: cubic-bezier(.4, 0, 1, 1);     /* départ de la page qu'on quitte (view transition) */
+  --quick:  180ms;
+  --base:   420ms;
+  --slow:   900ms;
+
+  /* --- Direction F, étape 2 : accueil, en-tête, pied (29 septembre 2026) --- */
+  /* Dégradé de l'ouverture : encre à 60 %, 90 % (bureau) et 94 % (mobile). Ce ne sont PAS
+     les `--encre-60` / `--encre-80` ci-dessus : `--encre-60` est un aplat opaque. */
+  --voile-haut:       #14233A99;
+  --voile-bas:        #14233AE6;
+  --voile-bas-mobile: #14233AF0;
+  --voile-visionneuse: #14233AF2; /* fond de la visionneuse de photos : la page derrière ne doit plus se lire */
+  --feu-survol:       #EC7A47;  /* survol des cases sur fond feu ; encre dessus : 5,6:1 */
+  --glisse: cubic-bezier(.7, 0, .2, 1);   /* lignes du H1 d'ouverture */
+
+  /* Hauteur de l'en-tête (barre seule, sans le bandeau d'annonce). L'ouverture de l'accueil
+     l'ajoute à `--chapeau` : l'en-tête y est posé PAR-DESSUS la photo, il ne pousse rien. */
+  --entete-haut: 88px;
+  /* Sous-navigation collante des pages intérieures (SousNav.astro). Sert aussi de
+     `scroll-margin-top` aux cibles d'ancre (voir base.css, `--decalage-ancre`). */
+  --sousnav-haut: 56px;
+  /* Espace de part et d'autre d'un lien de la barre (filets entre les liens). 1,8 vw depuis le 3 octobre
+     2026 (2,4 vw avant) : à 1280 px, les six liens d'Aide financière débordaient de 44 px et le dernier
+     était coupé. */
+  --sousnav-pad: clamp(14px, 1.8vw, 28px);
+  --sousnav-espace: .06em;
+  /* Colonne de navigation verticale de SousNav (variante `lateral`, ≥ 1100 px) et son décalage collant. */
+  --lateral-larg: 17rem;
+  --lateral-haut: var(--e5);
+  /* Maquette F du 2 octobre 2026 (« F Nav section ») : mesures de la navigation « Sur cette page ». */
+  --lateral-lien-pad:   8px 14px 8px 16px;  /* colonne : haut, droite, bas, gauche */
+  --lateral-lien-texte: 15px;
+  --lateral-titre-marge: 0 0 12px 3px;
+  --lateral-filet:      3px;               /* filet gauche des liens de la colonne */
+  --lateral-barre-gap:  6px;               /* barre horizontale (< 1100 px) */
+  --lateral-barre-pad:  10px;
+  --lateral-barre-texte: 14px;
+  --bande-fine-haut: clamp(24px, 3vw, 40px); /* liseré de quatre aplats sous l'ouverture d'Info parents */
+  --creme-50: #F4EDE080;                    /* filet de survol de la barre horizontale */
+  /* Bandeau d'annonce (une ligne), mesuré le 2 octobre 2026 à 1280 et à 2000 px de large : 66 px.
+     Sur un petit écran il passe à deux ou trois lignes ; les `min` des ouvertures absorbent l'écart. */
+  --bandeau-haut: 66px;
+  /* Bande de quatre repères sous l'ouverture (BandeReperes.astro), mesurée à 111 px. */
+  --reperes-haut: 112px;
+  /* Ouverture des pages intérieures : photo + bande de repères = la fenêtre, comme demandé par
+     Nicolas le 2 octobre 2026 (« les cases au bas et la photo devraient remplir l'écran »). */
+  --ouverture-int: clamp(600px, calc(100svh - var(--bandeau-haut) - var(--reperes-haut)), 900px);
+  /* Dégradé de cette ouverture : plus sombre en haut (l'en-tête est posé dessus) et en bas (le
+     texte), presque transparent au milieu. Encre à 70 %, 5 %, 10 %, 93 %. */
+  --voile-int-haut:  #14233AB3;
+  --voile-int-clair: #14233A0D;
+  --voile-int-mi:    #14233A1A;
+  --voile-int-texte: #14233A99;  /* 60 % à 72 % de la hauteur : là où commence le texte */
+  --voile-int-bas:   #14233AED;
+  /* Survol des boutons : la pastille monte de 2 px, rien d'autre ne bouge. */
+  --bouton-monte: -2px;
+  --ouverture-min: 560px;
+  --ouverture-max: 900px;
+  --porte-tete: 192px;      /* bloc numéro + titre des quatre portes, sous l'ouverture */
+
+  /* Grands corps d'affiche (Anton). Les valeurs plafonnées sont celles de la maquette à
+     1280 px ; les planchers, celles de la maquette à 390 px. */
+  --logo-haut:         clamp(52px, 5.6vw, 72px);    /* signature dans l'en-tête (maquette F : 72 px à 1280) */
+  --logo-pied-haut:    clamp(96px, 10.3vw, 132px);  /* logo horizontal du pied de page */
+  --affiche-signature: clamp(48px, 6.9vw, 88px);
+  --affiche-annee:     clamp(132px, 23.4vw, 300px);
+  --affiche-fantome:   clamp(200px, 34vw, 520px);   /* motif géant décoratif d'une ouverture (« 2027 », « ? ») */
+  --affiche-mission:   clamp(28px, 4.2vw, 54px);
+  --affiche-bloc:      clamp(28px, 3.6vw, 46px);
+  --affiche-porte:     clamp(30px, 3.44vw, 44px);
+  --affiche-liste:     clamp(36px, 5.6vw, 72px);
+  --affiche-pied:      clamp(52px, 9vw, 120px);
+  --etiquette-temp:    .72rem;  /* étiquette « Photo temporaire » */
+  --affiche-repere:    clamp(28px, 2.8vw, 36px);  /* chiffre ou mot de la bande de repères : 36 px de la maquette ; les valeurs longues (« 7 h 30 à 17 h 30 ») tiennent sur une ligne */
+  --affiche-chiffre:   clamp(36px, 3.6vw, 52px);  /* chiffre d'affiche de taille moyenne (anciennement --affiche-repere) */
+  --affiche-tel-bande: clamp(30px, 2.8vw, 36px);  /* téléphone d'Info parents (« Nous joindre ») : une seule ligne */
+  --affiche-heure:     clamp(24px, 2.4vw, 30px);  /* heure de l'horaire type d'une fiche programme */
+  --affiche-manifeste: clamp(38px, 5.6vw, 80px);  /* phrase-manifeste d'une page (camp de jour, camp de vacances, mission) */
+  --affiche-ratio:     clamp(52px, 6vw, 76px);    /* « 1/6 » des ratios d'encadrement */
+  --surtitre-taille:   14px;
+  --surtitre-espace:   .14em;
+  --h2-bandeau:        clamp(32px, 4vw, 52px);    /* titre du bandeau d'action */
+  --repere-min:        220px;                     /* largeur minimale d'une case de repère */
+
+  /* --- Espacements --- */
+  --e1:4px;  --e2:8px;  --e3:16px; --e4:24px;
+  --e5:40px; --e6:64px; --e7:96px; --e8:140px;
+
+  --cible:  44px;   /* cible tactile minimale — WCAG 2.5.5 */
+  --champ-haut: 52px;  /* hauteur d'un champ de formulaire et de son bouton d'envoi (maquette F) */
+
+  --section-pad-bloc: clamp(56px, 8vw, 96px);
+  --gouttiere:        clamp(20px, 4vw, 48px);
+
+  /* --- Formes --- */
+  --rayon:          16px;   /* blocs et images */
+  --rayon-pastille: 999px;  /* boutons */
+  --filet-fin-couleur: #14233A4D;  /* encre à 30 % */
+  --filet:      2px solid var(--encre);
+  --filet-fin:  1px solid var(--filet-fin-couleur);
+  --filet-epais: 3px solid var(--encre);   /* filet de tête des ratios d'encadrement */
+
+  /*
+   * Ce qui occupe le haut de la page AVANT le contenu : le bandeau d'annonce et l'entête
+   * collante. Mesuré le 2026-09-11 sur 1512 × 850 : 128 px.
+   *
+   * ⛔ IL SERT À CALCULER LA HAUTEUR D'UN HÉROS PLEIN ÉCRAN. Un bloc de 100svh qui démarre
+   * 128 px plus bas finit 128 px sous la ligne de flottaison, et son contenu tombe avec lui —
+   * c'est ce qui cachait les boutons de l'accueil sur un portable. Retirer `--chapeau` de
+   * 100svh rend au héros la hauteur qui lui reste vraiment.
+   *
+   * ⚠️ VALEUR APPROCHÉE, ET C'EST ASSUMÉ. Le bandeau se ferme, ce qui ramène le chapeau à
+   * ~88 px ; le héros est alors 40 px plus court que la fenêtre, ce qui ne se remarque pas.
+   * L'erreur inverse — un héros trop grand — coûte les boutons, elle. À réviser si le bandeau
+   * ou l'entête changent de hauteur.
+   */
+  --chapeau: 128px;
+
+  /* --- Typographie --- */
+  /* « … repli » : Arial ramené aux dimensions de la police de marque (base.css). */
+  --display:"Anton", "Anton repli", sans-serif;
+  --corps:  "Red Hat Display Variable", "Red Hat repli", system-ui, sans-serif; /* @fontsource-variable, voir Base.astro */
+  /* Le mono (DM Mono) n'est pas une direction retenue : `--donnee` suit `--corps`.
+     Les usages qui veulent des chiffres alignés ajoutent `font-variant-numeric: tabular-nums`. */
+  --donnee: var(--corps);
+
+  --h1:         clamp(64px, 11vw, 150px);
+  /* 122 px est la valeur de la maquette à 1280 px ; elle descend à 56 px sur mobile
+     (9,5vw ≈ 122 px à 1280, donc le plafond n'est atteint qu'à partir de là). */
+  --h1-accueil: clamp(56px, 9.5vw, 122px);
+  --h1-long:    clamp(56px, 9vw, 128px);  /* H1 de plus de 20 caractères, sur deux lignes (Inscription) */
+  --h2:         clamp(38px, 5vw, 64px);
+  --h3:         clamp(28px, 3vw, 38px);
+  --h4:         clamp(22px, 2.4vw, 28px);  /* résumés de <details>, titres de famille */
+  --corps-taille: 17px;
+  --interligne:   1.58;
+  /* Phrase-manifeste en Anton capitales : à 1, les accents (« À », « É ») mordaient sur la ligne
+     du dessus (banc d'essai, 10 novembre 2026). */
+  --manifeste-interligne: 1.16;
+  --etiquette:    13px;
+  --etiquette-espace: .1em;
+  /* 1 et non plus .9 (maquette) depuis le 4 octobre 2026, décision de Nicolas : à .9, l'accent
+     d'une capitale de la 2e ligne d'un H1 (« ÉTÉ », « RÉPIT ») touchait la 1re ligne. */
+  --display-interligne: 1;
+  --display-espace:     -.005em;
+  /* Anton sur deux lignes dans un titre de case (Groupes, « La location de bâtiment ») : les accents
+     d'Anton montent de 25 % au-dessus des capitales ; à .9, le « Â » de la 2e ligne entrait dans le
+     « O » de la 1re (« LQCATION »). 1,1 les laisse passer ; les H1 sont à 1. */
+  --display-interligne-case: 1.1;
+  /* Largeur moyenne d'une capitale d'Anton, en em (mesurée : « ACCOMPAGNEMENT » = 7,05 em pour
+     14 lettres). Sert à réduire un H1 dont le plus long mot ne tiendrait pas sur un téléphone. */
+  --anton-chasse: .51;
+  --titre-espace:       -.02em;
+
+  /* — lot parents/à propos/contact/don — (29 septembre 2026) */
+  --tuile-photo-haut: clamp(240px, 28vw, 360px);  /* photo des deux tuiles d'Info parents */
+  --affiche-rangee-groupe: clamp(30px, 3.4vw, 44px);  /* numéro et titre d'une rangée de « Qui nous accueillons » (Groupes) */
+  --rangee-num:       64px;                           /* colonne du numéro de cette rangée */
+  --affiche-rangee:   clamp(26px, 2.8vw, 34px);   /* titre d'une rangée de liens, en Anton */
+  --affiche-tel:      clamp(48px, 6vw, 80px);     /* numéro de téléphone de l'ouverture de Contact */
+  --affiche-numero:   clamp(64px, 8vw, 110px);    /* « 01 » / « 02 » des usages du don */
+  --affiche-annee-frise:   clamp(56px, 8vw, 110px);    /* années de la frise de À propos */
+  --affiche-annee-1928:    clamp(72px, 10vw, 150px);   /* l'année de l'achat du site, en bande encre dans la frise */
+  --h3-bloc:          clamp(34px, 3.8vw, 48px);   /* titre d'un grand bloc en aplat (don) */
+
+  /* — lot groupes/chalets — (29 septembre 2026) */
+  --affiche-prix:     clamp(44px, 5vw, 64px);     /* prix d'une carte de forfait, en Anton */
+  --affiche-saison:   clamp(48px, 5vw, 68px);     /* nom de saison sur les blocs de « Quand » */
+  --affiche-etape:    clamp(90px, 10vw, 140px);   /* numéro d'étape de « Comment ça se passe » */
+  --h2-chalet:        clamp(46px, 5.6vw, 76px);   /* nom d'un chalet sur sa grande carte */
+
+  /* — lot vacances/programmes — (29 septembre 2026) */
+  --affiche-voix:     clamp(26px, 2.8vw, 38px);   /* « Toi, tu vas faire quoi ? » d'une fiche, en Anton */
+  --collage-grand:    260px;                      /* grande photo du collage « Tu dors dans un dortoir » */
+  --collage-petit:    180px;                      /* ses deux petites photos */
+  --barre-haut:       34px;                       /* hauteur d'une barre d'âge de l'échelle du camp de vacances */
+  --echelle-nom:      minmax(14rem, 27rem);       /* colonne du nom, avant les colonnes d'âge */
+  --rang-haut:        48px;                       /* hauteur minimale d'une rangée de l'échelle */
+  --tuile-saison-min: 280px;                      /* tuile « hors saison » du camp de vacances */
+  --filet-formule:    6px;                        /* filet de couleur au-dessus d'une formule saisonnière */
+
+  /* Emploi : programme d'aspirant-moniteur sur encre (2 octobre 2026) */
+  --filet-clair:      2px solid var(--creme);     /* filet épais sur fond encre */
+  --filet-fin-clair:  1px solid var(--creme-25);  /* filet fin sur fond encre */
+
+  /* Chatbot (2 octobre 2026) : bouton fixe en bas à droite et panneau. `--chat-z` reste SOUS le
+     panneau du menu (300) et le bandeau de consentement (500) : le bouton ne couvre ni l'un ni
+     l'autre, et le bandeau, s'il s'affiche, passe par-dessus. */
+  --chat-z:            250;
+  --chat-bouton-haut:  56px;
+  --chat-marge:        clamp(16px, 2.4vw, 28px);
+  --chat-panneau-larg: 400px;
+  --chat-panneau-haut: 640px;
+  --chat-bulle-max:    88%;
+  --chat-champ-haut:   72px;   /* zone de saisie : deux lignes */
+  --chat-bandeau:      0px;    /* hauteur du bandeau de consentement quand il est affiché : posée par `Chatbot.astro` */
+
+  /* Chatbot, 17 novembre 2026 (revue de sécurité, M12) : les tailles et durées du panneau
+     passent par des jetons plutôt que des nombres dans le composant. */
+  --chat-texte:          .95rem;  /* messages */
+  --chat-texte-petit:    .88rem;  /* avis du système, liens d'action */
+  --chat-titre:          1.05rem; /* titre du panneau, coordonnées */
+  --chat-contact-libelle: 6rem;   /* colonne des libellés « Téléphone », « Courriel » */
+  --chat-point-duree:    1s;      /* « l'assistant écrit » : un cycle des trois points */
+  --chat-point-decalage: .15s;    /* décalage entre deux points */
+  --chat-point-courbe:   ease-in-out;
+  --chat-point-repos:    .25;     /* opacité d'un point au repos */
+  --chat-point-base:     .4;      /* opacité des points sans animation */
+  --chat-qui-opacite:    .85;     /* « Vous », « Équipe du camp » */
+  --chat-inactif:        .6;      /* bouton Envoyer désactivé */
+  --chat-pastille:       12px;    /* pastille « nouvelle réponse » sur le bouton fermé */
+
+  /* Camp de Noël (11 décembre 2026, refonte de la page) : mosaïques de photos des activités et du Manoir. */
+  --mosaique-rang:       clamp(170px, 17vw, 240px);  /* hauteur d'une rangée de la mosaïque d'activités */
+  --mosaique-rang-petit: clamp(150px, 15vw, 220px);  /* rangée de la galerie du Manoir */
+  --mosaique-legende:    clamp(22px, 2.2vw, 30px);   /* légende d'une tuile, en Anton */
+  --mosaique-legende-grande: clamp(26px, 3vw, 38px); /* légende d'une grande tuile (2 × 2) */
+  --voile-legende:       linear-gradient(180deg, transparent, var(--voile-bas)); /* sous la légende d'une tuile */
+  --affiche-fait:        clamp(36px, 4vw, 52px);     /* chiffres du Manoir (13 chambres, 49 lits…) */
+}

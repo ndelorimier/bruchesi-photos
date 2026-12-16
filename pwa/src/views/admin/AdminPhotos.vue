@@ -1,255 +1,295 @@
 <template>
-  <div class="space-y-4 pb-28">
-    <div>
-      <h2 class="font-bold text-lg">🖼️ Gestion des photos</h2>
-      <p class="text-sm text-gray-500">Corriger une erreur : réassigner des photos à une autre semaine ou les supprimer.</p>
+  <div class="flex flex-col gap-7">
+    <PageHeader class="!p-0" size="xl" eyebrow="Administration" title="Photos">
+      Corrige une erreur : change la semaine d'une photo, les enfants nommés, ou supprime-la.
+      <template #action>
+        <BaseButton variant="fantome" size="sm" icon="recharger" :loading="loading" @click="charger()">Rafraîchir</BaseButton>
+      </template>
+    </PageHeader>
+
+    <section aria-label="Filtres" class="grid gap-4 sm:grid-cols-3">
+      <BaseSelect v-model="fSemaine" label="Semaine" :options="[{ value: '', label: 'Toutes les semaines' }, ...choixSemaines, { value: 'none', label: 'Sans semaine' }]" />
+      <BaseSelect v-model="fStatut" label="Statut" :options="STATUTS" />
+      <BaseSelect v-model="fAnalyse" label="Analyse des visages" :options="ANALYSES" />
+    </section>
+
+    <div v-if="loading && !photos.length" aria-busy="true" class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <span class="sr-only" role="status">Chargement des photos</span>
+      <Skeleton v-for="n in 10" :key="n" shape="photo" />
     </div>
+    <ErrorState v-else-if="erreur && !photos.length" :message="erreur" :retrying="loading" @retry="charger()" />
+    <EmptyState v-else-if="!photos.length" icon="photos" title="Aucune photo" :description="filtre ? 'Aucune photo ne correspond à ces filtres.' : 'Les photos envoyées par l\'équipe apparaîtront ici.'">
+      <template v-if="filtre" #action><BaseButton variant="fantome" @click="effacerFiltres">Effacer les filtres</BaseButton></template>
+    </EmptyState>
 
-    <!-- Filtres -->
-    <div class="flex flex-wrap gap-2">
-      <select v-model="fSemaine" @change="load" class="bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:border-brand-500">
-        <option value="">Toutes les semaines</option>
-        <option v-for="s in semaines" :key="s.id" :value="String(s.id)">{{ s.nom }}</option>
-        <option value="none">Sans semaine</option>
-      </select>
-      <select v-model="fStatut" @change="load" class="bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:border-brand-500">
-        <option value="">Tous les statuts</option>
-        <option value="PENDING">En attente</option>
-        <option value="APPROVED">Approuvées</option>
-        <option value="REJECTED">Rejetées</option>
-      </select>
-      <button @click="load" class="bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg px-3 py-2 text-sm">↻ Rafraîchir</button>
-    </div>
-
-    <div class="flex items-center justify-between text-sm">
-      <span class="text-gray-500">{{ total }} photo(s)<span v-if="tronque"> · 500 premières affichées</span></span>
-      <button v-if="photos.length" @click="toggleAll" class="text-brand-600 hover:text-brand-700">
-        {{ allSelected ? 'Tout désélectionner' : 'Tout sélectionner' }}
-      </button>
-    </div>
-
-    <p v-if="loading" class="text-center text-gray-500 py-10">Chargement…</p>
-    <p v-else-if="!photos.length" class="text-center text-gray-500 py-10">Aucune photo pour ce filtre.</p>
-
-    <!-- Grille -->
-    <div v-else class="grid grid-cols-3 sm:grid-cols-4 gap-2">
-      <div
-        v-for="p in photos" :key="p.id"
-        @click="toggle(p.id)"
-        class="relative rounded-lg overflow-hidden cursor-pointer border-2 transition"
-        :class="sel.has(p.id) ? 'border-brand-500' : 'border-transparent'"
-      >
-        <AuthImg :src="`/api/photos/file/${p.id}/thumb`" class="w-full aspect-square object-cover bg-gray-200" />
-
-        <!-- Coche -->
-        <div class="absolute top-1 left-1 w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold"
-          :class="sel.has(p.id) ? 'bg-brand-500 text-white' : 'bg-black/50 text-white/70 border border-white/40'">
-          {{ sel.has(p.id) ? '✓' : '' }}
-        </div>
-
-        <!-- Statut -->
-        <span class="absolute top-1 right-1 text-[9px] px-1.5 py-0.5 rounded-full" :class="statutClass(p.statut)">
-          {{ statutLabel(p.statut) }}
-        </span>
-
-        <!-- Modifier les enfants -->
-        <button @click.stop="openEdit(p)" title="Modifier les enfants"
-          class="absolute bottom-1 right-1 z-10 w-6 h-6 rounded-full bg-white/90 hover:bg-white text-gray-700 text-[11px] flex items-center justify-center shadow">
-          ✏️
-        </button>
-
-        <!-- Légende -->
-        <div class="absolute bottom-0 inset-x-0 bg-black/60 px-1.5 py-1">
-          <p class="text-[10px] truncate" :class="p.semaine ? 'text-gray-100' : 'text-amber-300'">
-            📅 {{ p.semaine ? p.semaine.nom : 'Sans semaine' }}
-          </p>
-          <p v-if="p.tags.length" class="text-[10px] text-gray-300 truncate">
-            👤 {{ p.tags.map(t => t.campeur.prenom).join(', ') }}
-          </p>
-        </div>
+    <template v-else>
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p class="m-0 text-[15px] text-encre-60" role="status">
+          {{ photos.length < total ? `${photos.length} sur ${pluriel(total, 'photo')}` : pluriel(total, 'photo') }}
+        </p>
+        <BaseButton variant="lien" size="sm" @click="basculerTout">
+          {{ toutChoisi ? 'Tout désélectionner' : photos.length < total ? `Sélectionner les ${photos.length} affichées` : 'Tout sélectionner' }}
+        </BaseButton>
       </div>
-    </div>
 
-    <!-- Barre d'action (sélection) -->
-    <div v-if="sel.size" class="fixed bottom-16 inset-x-0 bg-white/95 backdrop-blur border-t border-gray-200 p-3 z-30">
-      <div class="max-w-lg mx-auto space-y-2">
-        <p class="text-sm font-semibold text-center">{{ sel.size }} photo(s) sélectionnée(s)</p>
-        <div class="flex flex-wrap gap-2 items-center">
-          <select v-model="cible" class="flex-1 min-w-[140px] bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:border-brand-500">
-            <option value="">— Réassigner à… —</option>
-            <option v-for="s in semaines" :key="s.id" :value="String(s.id)">{{ s.nom }}</option>
-          </select>
-          <button @click="reassign" :disabled="!cible || busy"
-            class="bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-40 rounded-lg px-4 py-2 text-sm font-semibold">
-            ↪ Réassigner
+      <ul class="m-0 grid list-none grid-cols-2 gap-x-3 gap-y-5 p-0 sm:grid-cols-3 xl:grid-cols-5" :aria-busy="loading ? 'true' : undefined">
+        <li v-for="p in photos" :key="p.id" class="flex min-w-0 flex-col gap-2">
+          <button
+            type="button"
+            class="relative block w-full cursor-pointer rounded-vignette border-0 bg-transparent p-0"
+            :aria-pressed="choix.has(p.id) ? 'true' : 'false'"
+            :aria-label="decrire(p)"
+            @click="basculer(p.id)"
+          >
+            <VignetteAdmin :photo-id="p.id" class="aspect-square w-full" />
+            <span v-if="choix.has(p.id)" aria-hidden="true" class="pointer-events-none absolute inset-0 rounded-vignette border-[5px] border-encre" />
+            <span
+              aria-hidden="true"
+              class="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-pastille border-filet border-encre text-encre"
+              :class="choix.has(p.id) ? 'bg-feu' : 'bg-papier'"
+            >
+              <BaseIcon v-if="choix.has(p.id)" name="coche" :size="16" stroke-width="3" />
+            </span>
           </button>
-          <button @click="remove" :disabled="busy"
-            class="bg-red-600 hover:bg-red-700 text-white disabled:opacity-40 rounded-lg px-4 py-2 text-sm font-semibold">
-            🗑 Supprimer
-          </button>
-          <button @click="clear" class="text-gray-500 hover:text-gray-700 text-sm px-2">Annuler</button>
-        </div>
-        <p v-if="msg" class="text-brand-600 text-xs text-center">{{ msg }}</p>
+          <div class="flex items-start justify-between gap-1">
+            <div class="min-w-0 flex-1 text-sm">
+              <StatusBadge v-bind="STATUTS_PHOTO[p.statut]" />
+              <p class="m-0 mt-1 truncate" :class="p.semaine ? 'text-encre-60' : 'font-bold text-feu-texte'">{{ p.semaine?.nom || 'Sans semaine' }}</p>
+              <p class="m-0 truncate font-bold">{{ prenoms(p) || 'Aucun enfant nommé' }}</p>
+              <p v-if="p.iaErreur" class="m-0 font-bold text-feu-texte">Analyse échouée</p>
+            </div>
+            <BaseButton variant="fantome" size="sm" icon="crayon" icon-only @click="ouvrir(p.id)">Corriger la {{ decrire(p).replace('Photo', 'photo') }}</BaseButton>
+          </div>
+        </li>
+      </ul>
+
+      <div v-if="photos.length < total" class="flex flex-col items-center gap-3">
+        <p v-if="erreur" role="alert" class="m-0 font-bold text-feu-texte">{{ erreur }}</p>
+        <BaseButton variant="fantome" :loading="loading" @click="chargerPlus">Charger plus de photos</BaseButton>
       </div>
-    </div>
+    </template>
 
-    <!-- Modale : modifier les enfants identifiés (calque de visages cliquables) -->
-    <div v-if="editing" class="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4" @click.self="closeEdit">
-      <div class="bg-white w-full sm:max-w-2xl sm:rounded-2xl rounded-t-2xl max-h-[92vh] overflow-y-auto p-4 space-y-3">
-        <div class="flex items-center justify-between sticky -top-4 bg-white pt-1 pb-2 -mt-1">
-          <h3 class="font-bold">Modifier les enfants</h3>
-          <button @click="closeEdit" class="text-gray-400 hover:text-gray-700 text-2xl leading-none">✕</button>
-        </div>
-        <p class="text-xs text-gray-500">📅 {{ editing.semaine ? editing.semaine.nom : 'Sans semaine' }}</p>
-
-        <p v-if="editLoading" class="text-center text-gray-500 py-10">Chargement…</p>
-        <PhotoTagger v-else :photo="editing" :campeurs="campeurs" @change="(ids) => (editIds = ids)" />
-
-        <div class="flex gap-2 pt-1">
-          <button @click="saveEdit" :disabled="editBusy || editLoading"
-            class="flex-1 bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-40 rounded-lg py-2.5 text-sm font-semibold">
-            {{ editBusy ? 'Enregistrement…' : 'Enregistrer' }}
-          </button>
-          <button @click="closeEdit" class="px-4 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg py-2.5 text-sm">Annuler</button>
-        </div>
-        <p class="text-[11px] text-gray-400 text-center">La correction ne renvoie pas de notification aux parents.</p>
+    <!-- Actions sur la sélection, au-dessus de la barre du bas. -->
+    <section
+      v-if="choix.size"
+      aria-label="Actions sur la sélection"
+      class="barre-selection sur-encre sticky z-20 flex flex-col gap-3 rounded-bloc bg-encre p-4 text-creme xl:flex-row xl:items-center"
+    >
+      <p class="m-0 flex-1 font-extrabold" role="status">{{ pluriel(choix.size, 'photo sélectionnée', 'photos sélectionnées') }}</p>
+      <div class="flex flex-wrap items-center gap-2">
+        <BaseSelect v-model="cible" class="min-w-[190px]" label="Réassigner à la semaine" hide-label placeholder="Réassigner à" :options="choixSemaines" :disabled="!!enCours" on-dark />
+        <BaseButton variant="clair" on-dark :disabled="!cible || !!enCours" :loading="enCours === 'semaine'" @click="reassigner">Réassigner</BaseButton>
+        <BaseButton variant="danger" on-dark icon="corbeille" :disabled="!!enCours" :loading="enCours === 'suppression'" @click="supprimerPhotos(selection)">Supprimer</BaseButton>
+        <BaseButton variant="lien" on-dark size="sm" class="!px-2" :disabled="!!enCours" @click="vider">Annuler</BaseButton>
       </div>
-    </div>
+    </section>
+
+    <PanneauPhoto v-model:open="photoOuverte" :photo-id="photoId" :supprimer-photos="supprimerPhotos" @modifiee="majEtiquettes" />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import axios from 'axios';
-import AuthImg from '../../components/AuthImg.vue';
-import PhotoTagger from '../../components/PhotoTagger.vue';
+import BaseButton from '../../components/base/BaseButton.vue';
+import BaseIcon from '../../components/base/BaseIcon.vue';
+import BaseSelect from '../../components/base/BaseSelect.vue';
+import EmptyState from '../../components/base/EmptyState.vue';
+import ErrorState from '../../components/base/ErrorState.vue';
+import PageHeader from '../../components/base/PageHeader.vue';
+import Skeleton from '../../components/base/Skeleton.vue';
+import StatusBadge from '../../components/base/StatusBadge.vue';
+import PanneauPhoto from '../../components/admin/PanneauPhoto.vue';
+import VignetteAdmin from '../../components/admin/VignetteAdmin.vue';
+import { STATUTS_PHOTO, jourHeure, pluriel } from '../../components/admin/formats';
+import { messageErreur, useAsync } from '../../composables/useAsync';
+import { useConfirm } from '../../composables/useConfirm';
+import { useToast } from '../../composables/useToast';
 
-const semaines = ref([]);
+const STATUTS = [
+  { value: '', label: 'Tous les statuts' },
+  { value: 'PENDING', label: 'En attente' },
+  { value: 'APPROVED', label: 'Approuvées' },
+  { value: 'REJECTED', label: 'Rejetées' },
+];
+const ANALYSES = [{ value: '', label: 'Toutes' }, { value: '1', label: 'Analyse échouée' }];
+const LIMITE = 100;
+const LOT_MAX = 500; // plafond d'ids par requête, côté API
+
+const route = useRoute();
+const router = useRouter();
+const toast = useToast();
+const confirmer = useConfirm();
+const compterSignalements = inject('compterSignalements', () => {});
+
+const { data: semaines } = useAsync(() => axios.get('/api/admin/semaines').then((r) => r.data), {
+  initialData: [],
+  onError: (err) => toast.error(messageErreur(err, "Les semaines n'ont pas pu être chargées. Recharge la page.")),
+});
+const choixSemaines = computed(() => semaines.value.map((s) => ({ value: String(s.id), label: s.nom })));
+
+// --- Filtres : l'adresse fait foi (liens du tableau de bord, bouton Retour) ---
+const filtreUrl = (cle) => computed({
+  get: () => String(route.query[cle] || ''),
+  set: (v) => router.replace({ query: { ...route.query, [cle]: v || undefined } }),
+});
+const fSemaine = filtreUrl('semaineId');
+const fStatut = filtreUrl('statut');
+const fAnalyse = filtreUrl('iaErreur');
+const filtre = computed(() => !!(fSemaine.value || fStatut.value || fAnalyse.value));
+const effacerFiltres = () => router.replace({ query: {} });
+
+// --- Liste ---
 const photos = ref([]);
 const total = ref(0);
-const tronque = ref(false);
 const loading = ref(false);
-const busy = ref(false);
-const msg = ref('');
+const erreur = ref('');
+let page = 1;
+let appel = 0;
 
-const fSemaine = ref('');
-const fStatut = ref('');
-const sel = ref(new Set());
-const cible = ref('');
-
-const campeurs = ref([]);
-const editing = ref(null);     // photo (détail) en cours d'édition
-const editIds = ref([]);       // ids des enfants identifiés (émis par PhotoTagger)
-const editBusy = ref(false);
-const editLoading = ref(false);
-
-const allSelected = computed(() => photos.value.length > 0 && sel.value.size === photos.value.length);
-
-onMounted(async () => {
-  const [sem, camps] = await Promise.all([
-    axios.get('/api/admin/semaines'),
-    axios.get('/api/campeurs'),
-  ]);
-  semaines.value = sem.data;
-  campeurs.value = camps.data;
-  await load();
-});
-
-async function openEdit(p) {
-  editing.value = { id: p.id, semaine: p.semaine }; // ouvre la modale + en-tête pendant le chargement
-  editIds.value = (p.tags || []).map(t => t.campeurId);
-  editLoading.value = true;
-  try {
-    const { data } = await axios.get(`/api/admin/photos/${p.id}`); // détail : visages + tags
-    editing.value = data;
-  } catch {
-    /* on garde le placeholder ; PhotoTagger s'affichera sans visages */
-  } finally {
-    editLoading.value = false;
-  }
-}
-function closeEdit() { editing.value = null; editIds.value = []; editLoading.value = false; }
-
-async function saveEdit() {
-  editBusy.value = true;
-  try {
-    const tags = editIds.value.map(id => ({ campeurId: id }));
-    const { data } = await axios.put(`/api/photos/${editing.value.id}/tags`, { tags });
-    const idx = photos.value.findIndex(p => p.id === editing.value.id);
-    if (idx !== -1) photos.value[idx].tags = data.tags;
-    closeEdit();
-  } catch {
-    alert("Erreur lors de l'enregistrement.");
-  } finally {
-    editBusy.value = false;
-  }
-}
-
-async function load() {
+async function lire(p) {
+  const n = ++appel;
   loading.value = true;
-  msg.value = '';
-  sel.value = new Set();
+  erreur.value = '';
   try {
-    const params = {};
+    const params = { page: p, limite: LIMITE };
     if (fSemaine.value) params.semaineId = fSemaine.value;
     if (fStatut.value) params.statut = fStatut.value;
+    if (fAnalyse.value) params.iaErreur = 1;
     const { data } = await axios.get('/api/admin/photos', { params });
-    photos.value = data.photos;
-    total.value = data.total;
-    tronque.value = data.tronque;
-  } catch {
-    msg.value = 'Erreur de chargement.';
+    if (n !== appel) return;
+    // Des photos envoyées entre deux pages décalent la liste : pas de doublon.
+    const deja = new Set(p === 1 ? [] : photos.value.map((x) => x.id));
+    photos.value = p === 1 ? data.photos : [...photos.value, ...data.photos.filter((x) => !deja.has(x.id))];
+    total.value = data.page >= data.pages ? photos.value.length : data.total;
+    page = p;
+  } catch (err) {
+    if (n === appel) erreur.value = messageErreur(err, "Les photos n'ont pas pu être chargées. Réessaie.");
   } finally {
-    loading.value = false;
+    if (n === appel) loading.value = false;
   }
 }
-
-function toggle(id) {
-  const s = new Set(sel.value);
-  s.has(id) ? s.delete(id) : s.add(id);
-  sel.value = s;
+function charger() {
+  vider();
+  return lire(1);
 }
-function toggleAll() {
-  sel.value = allSelected.value ? new Set() : new Set(photos.value.map(p => p.id));
-}
-function clear() { sel.value = new Set(); cible.value = ''; }
+const chargerPlus = () => lire(page + 1);
 
-async function reassign() {
-  if (!cible.value || !sel.value.size) return;
-  const nom = semaines.value.find(s => String(s.id) === cible.value)?.nom;
-  if (!confirm(`Réassigner ${sel.value.size} photo(s) à « ${nom} » ?\n\nLes photos en attente seront ré-analysées par la reconnaissance faciale de cette semaine.`)) return;
-  busy.value = true;
+watch([fSemaine, fStatut, fAnalyse], () => {
+  if (route.path.replace(/\/$/, '') !== '/admin/photos') return; // on quitte l'écran
+  photos.value = [];
+  charger();
+});
+
+const prenoms = (p) => p.tags.map((t) => t.campeur.prenom).join(', ');
+const decrire = (p) => `Photo du ${jourHeure(p.uploadedAt)}${p.tags.length ? ` : ${prenoms(p)}` : ''}`;
+
+// --- Sélection ---
+const choix = ref(new Set());
+const cible = ref('');
+const enCours = ref(''); // '' | 'semaine' | 'suppression'
+const selection = computed(() => photos.value.filter((p) => choix.value.has(p.id)));
+const toutChoisi = computed(() => photos.value.length > 0 && choix.value.size === photos.value.length);
+
+function basculer(id) {
+  const s = new Set(choix.value);
+  if (!s.delete(id)) s.add(id);
+  choix.value = s;
+}
+function basculerTout() {
+  choix.value = toutChoisi.value ? new Set() : new Set(photos.value.map((p) => p.id));
+}
+function vider() { choix.value = new Set(); cible.value = ''; }
+
+const compter = (liste, statut) => liste.filter((p) => p.statut === statut).length;
+function* lots(ids) { for (let i = 0; i < ids.length; i += LOT_MAX) yield ids.slice(i, i + LOT_MAX); }
+
+async function reassigner() {
+  const liste = selection.value;
+  const semaineId = Number(cible.value);
+  const nom = semaines.value.find((s) => s.id === semaineId)?.nom;
+  const attente = compter(liste, 'PENDING');
+  const oui = await confirmer({
+    title: `Réassigner ${pluriel(liste.length, 'photo')} à « ${nom} » ?`,
+    confirmLabel: 'Réassigner',
+    consequences: [
+      ...(attente ? [`${pluriel(attente, 'photo')} en attente : les noms proposés par la reconnaissance sont effacés, puis l'analyse reprend avec les visages de cette semaine.`] : []),
+      ...(liste.length > attente ? ['Les photos déjà approuvées ou rejetées gardent leurs enfants nommés.'] : []),
+      'Tu pourras les réassigner de nouveau au besoin.',
+    ],
+  });
+  if (!oui) return;
+  enCours.value = 'semaine';
+  let faites = 0, reanalysees = 0;
   try {
-    const { data } = await axios.post('/api/admin/photos/reassign', { ids: [...sel.value], semaineId: Number(cible.value) });
-    msg.value = `✓ ${data.reassignees} réassignée(s)${data.retraitees ? `, ${data.retraitees} ré-analysée(s)` : ''}.`;
-    cible.value = '';
-    await load();
-  } catch {
-    msg.value = 'Erreur lors de la réassignation.';
+    for (const ids of lots(liste.map((p) => p.id))) {
+      const { data } = await axios.post('/api/admin/photos/reassign', { ids, semaineId });
+      faites += data.reassignees;
+      reanalysees += data.retraitees;
+    }
+    toast.success(`${pluriel(faites, 'photo réassignée', 'photos réassignées')}${reanalysees ? `, dont ${reanalysees} à réanalyser` : ''}.`);
+    await charger();
+  } catch (err) {
+    toast.error(`${messageErreur(err, 'La réassignation a échoué.')}${faites ? ` ${pluriel(faites, 'photo')} déjà faites.` : ''}`);
+    if (faites) await charger();
   } finally {
-    busy.value = false;
+    enCours.value = '';
   }
 }
 
-async function remove() {
-  if (!sel.value.size) return;
-  if (!confirm(`Supprimer définitivement ${sel.value.size} photo(s) ?\n\nCette action est irréversible. Les photos déjà approuvées disparaîtront aussi des galeries des parents.`)) return;
-  busy.value = true;
+/** Confirme puis supprime des photos (sélection, ou photo ouverte). Rend `true` si c'est fait. */
+async function supprimerPhotos(liste) {
+  const approuvees = compter(liste, 'APPROVED');
+  const plusieurs = liste.length > 1;
+  const oui = await confirmer({
+    title: plusieurs ? `Supprimer ${liste.length} photos ?` : 'Supprimer cette photo ?',
+    confirmLabel: plusieurs ? `Supprimer ${liste.length} photos` : 'Supprimer la photo',
+    destructive: true,
+    consequences: [
+      ...(approuvees ? [plusieurs
+        ? `${pluriel(approuvees, 'photo approuvée disparaîtra', 'photos approuvées disparaîtront')} des galeries des parents.`
+        : 'Elle disparaîtra de la galerie des parents.'] : []),
+      'Les fichiers, les enfants nommés, les notifications et les signalements liés sont effacés.',
+      'La suppression est irréversible.',
+    ],
+  });
+  if (!oui) return false;
+  enCours.value = 'suppression';
+  let faites = 0;
   try {
-    const { data } = await axios.post('/api/admin/photos/delete', { ids: [...sel.value] });
-    msg.value = `✓ ${data.supprimees} photo(s) supprimée(s).`;
-    await load();
-  } catch {
-    msg.value = 'Erreur lors de la suppression.';
+    for (const ids of lots(liste.map((p) => p.id))) {
+      faites += (await axios.post('/api/admin/photos/delete', { ids })).data.supprimees;
+    }
+    toast.success(`${pluriel(faites, 'photo supprimée', 'photos supprimées')}.`);
+    return true;
+  } catch (err) {
+    toast.error(`${messageErreur(err, 'La suppression a échoué.')}${faites ? ` ${pluriel(faites, 'photo')} déjà supprimées.` : ''}`);
+    return false;
   } finally {
-    busy.value = false;
+    enCours.value = '';
+    if (faites) {
+      compterSignalements();
+      charger();
+    }
   }
 }
 
-function statutLabel(s) { return s === 'PENDING' ? 'attente' : s === 'APPROVED' ? 'approuvée' : 'rejetée'; }
-function statutClass(s) {
-  if (s === 'APPROVED') return 'bg-green-100 text-green-700';
-  if (s === 'REJECTED') return 'bg-red-100 text-red-700';
-  return 'bg-amber-100 text-amber-800';
+// --- Correction d'une photo ; ?photo=12 l'ouvre directement (lien des signalements) ---
+const photoOuverte = ref(false);
+const photoId = ref(null);
+function ouvrir(id) { photoId.value = id; photoOuverte.value = true; }
+watch(() => route.query.photo, (id) => { if (Number(id) > 0) ouvrir(Number(id)); }, { immediate: true });
+watch(photoOuverte, (v) => {
+  if (!v && route.query.photo) router.replace({ query: { ...route.query, photo: undefined } });
+});
+function majEtiquettes({ id, tags }) {
+  photos.value = photos.value.map((p) => (p.id === id ? { ...p, tags } : p));
 }
+
+charger();
 </script>
+
+<style scoped>
+.barre-selection { bottom: calc(var(--nav-haut, 0px) + 12px); }
+</style>

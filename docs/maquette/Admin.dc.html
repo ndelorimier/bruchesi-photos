@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Tableau de bord d'administration</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Red+Hat+Display:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#14233A}a:hover{color:#B4461A}
+a:focus-visible{outline:3px solid #14233A;outline-offset:3px}
+.menu a{color:#C9D3DF}.menu a:hover{color:#F4EDE0}
+.menu a:focus-visible{outline-color:#F4EDE0}
+.t{width:100%;min-width:720px;border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{padding:14px 12px;text-align:left;border-bottom:1px solid #14233A4D}
+.t thead th{border-bottom:2px solid #14233A;font-size:13px;letter-spacing:.1em;text-transform:uppercase}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 1100px; background: #F4EDE0; color: #14233A; font-family: 'Red Hat Display', system-ui, sans-serif; font-size: 16px; line-height: 1.5">
+
+<aside class="menu" style="flex: 1 1 230px; box-sizing: border-box; padding: 20px 16px 24px; background: #14233A; color: #F4EDE0; display: flex; flex-direction: column; gap: 20px">
+<img src="/_blob/52aba7a77590826a397571c5ec0f86f1" alt="Camp Bruchési" style="height: 76px; width: auto; align-self: flex-start; margin: -8px 0 -8px -8px">
+<p style="margin: 0 0 0 12px; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #E4642B">Bruchési Photos</p>
+<nav aria-label="Administration" style="display: flex; flex-direction: column; gap: 4px">
+<a href="Admin.dc.html" aria-current="page" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 12px; background: #F4EDE0; color: #14233A; font-weight: 800; text-decoration: none">Tableau de bord</a>
+<a href="#semaines" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px; font-weight: 700; text-decoration: none">Semaines</a>
+<a href="#campeurs" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px; font-weight: 700; text-decoration: none">Campeurs</a>
+<a href="#photos" style="display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 12px; font-weight: 700; text-decoration: none">Photos <span style="padding: 1px 9px; border-radius: 999px; background: #E4642B; color: #14233A; font-size: 13px; font-weight: 800">12</span></a>
+<a href="#parents" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px; font-weight: 700; text-decoration: none">Parents</a>
+<a href="#equipe" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px; font-weight: 700; text-decoration: none">Équipe</a>
+<a href="#journal" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px; font-weight: 700; text-decoration: none">Journal d'activité</a>
+</nav>
+</aside>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 36px clamp(20px, 4vw, 48px) 48px; display: flex; flex-direction: column; gap: 36px">
+
+<div>
+<p style="margin: 0 0 10px; font-size: 14px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #B4461A">Semaine 3 en cours · mercredi 15 juillet</p>
+<h1 style="margin: 0; font-family: Anton, sans-serif; font-weight: 400; font-size: clamp(44px, 6vw, 76px); line-height: 1.04; text-transform: uppercase">Tableau de bord</h1>
+</div>
+
+<section aria-label="À faire aujourd'hui" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px">
+<div style="padding: 20px; border-radius: 16px; background: #EFA57C; display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0; font-family: Anton, sans-serif; font-size: 52px; line-height: 1">12</p>
+<p style="margin: 0; font-weight: 800">photos à approuver</p>
+<a href="Approbation.dc.html" style="align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 6px; font-size: 14px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; text-decoration: none; border-bottom: 3px solid #14233A">Ouvrir la file <span aria-hidden="true">→</span></a>
+</div>
+<div style="padding: 20px; border-radius: 16px; background: #A8D0E8; display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0; font-family: Anton, sans-serif; font-size: 52px; line-height: 1">7</p>
+<p style="margin: 0; font-weight: 800">campeurs sans photo depuis 2 jours</p>
+<a href="#campeurs" style="align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 6px; font-size: 14px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; text-decoration: none; border-bottom: 3px solid #14233A">Voir la liste <span aria-hidden="true">→</span></a>
+</div>
+<div style="padding: 20px; border-radius: 16px; background: #EAE0CE; display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0; font-family: Anton, sans-serif; font-size: 52px; line-height: 1">18</p>
+<p style="margin: 0; font-weight: 800">parents n'ont pas ouvert leur invitation</p>
+<a href="#parents" style="align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 6px; font-size: 14px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; text-decoration: none; border-bottom: 3px solid #14233A">Relancer <span aria-hidden="true">→</span></a>
+</div>
+</section>
+
+<section>
+<h2 style="margin: 0 0 4px; font-size: 26px; font-weight: 800; letter-spacing: -0.02em">Par semaine</h2>
+<div style="overflow-x: auto">
+<table class="t">
+<thead>
+<tr>
+<th scope="col" style="width: 22%">Semaine</th>
+<th scope="col" style="width: 13%">Campeurs</th>
+<th scope="col" style="width: 17%">Visages enregistrés</th>
+<th scope="col" style="width: 16%">Parents actifs</th>
+<th scope="col" style="width: 12%">Photos</th>
+<th scope="col" style="width: 20%">État</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row"><span style="display: block; font-weight: 800">Semaine 3</span><span style="display: block; font-size: 14px; font-weight: 500; color: #3D4859">12 au 18 juillet</span></th>
+<td style="font-variant-numeric: tabular-nums">48</td>
+<td style="font-variant-numeric: tabular-nums">45 sur 48</td>
+<td style="font-variant-numeric: tabular-nums">36 sur 41</td>
+<td style="font-variant-numeric: tabular-nums">214</td>
+<td><span style="display: inline-block; padding: 3px 12px; border-radius: 999px; background: #E4F2E4; color: #2C6B33; font-size: 14px; font-weight: 800">En cours</span></td>
+</tr>
+<tr>
+<th scope="row"><span style="display: block; font-weight: 800">Semaine 2</span><span style="display: block; font-size: 14px; font-weight: 500; color: #3D4859">5 au 11 juillet</span></th>
+<td style="font-variant-numeric: tabular-nums">46</td>
+<td style="font-variant-numeric: tabular-nums">46 sur 46</td>
+<td style="font-variant-numeric: tabular-nums">33 sur 39</td>
+<td style="font-variant-numeric: tabular-nums">187</td>
+<td><span style="display: inline-block; padding: 3px 12px; border-radius: 999px; background: #EDEDED; color: #14233A; font-size: 14px; font-weight: 800">Terminée</span></td>
+</tr>
+<tr>
+<th scope="row"><span style="display: block; font-weight: 800">Semaine 4</span><span style="display: block; font-size: 14px; font-weight: 500; color: #3D4859">19 au 25 juillet</span></th>
+<td style="font-variant-numeric: tabular-nums">48</td>
+<td style="font-variant-numeric: tabular-nums">0 sur 48</td>
+<td style="font-variant-numeric: tabular-nums">27 sur 38</td>
+<td style="font-variant-numeric: tabular-nums">0</td>
+<td><span style="display: inline-block; padding: 3px 12px; border-radius: 999px; background: #A8D0E8; color: #14233A; font-size: 14px; font-weight: 800">À venir</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2 style="margin: 0 0 14px; font-size: 26px; font-weight: 800; letter-spacing: -0.02em">Santé du système</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0; border-top: 2px solid #14233A; border-bottom: 2px solid #14233A">
+<div style="padding: 16px 16px 16px 0">
+<p style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #3D4859">Reconnaissance</p>
+<p style="margin: 4px 0 0; font-weight: 800; color: #2C6B33">En service</p>
+<p style="margin: 0; font-size: 14px; color: #3D4859">0 photo en erreur d'analyse</p>
+</div>
+<div style="padding: 16px 16px 16px 0">
+<p style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #3D4859">Courriels</p>
+<p style="margin: 4px 0 0; font-weight: 800; color: #2C6B33">En service</p>
+<p style="margin: 0; font-size: 14px; color: #3D4859">Dernier envoi ce matin</p>
+</div>
+<div style="padding: 16px 16px 16px 0">
+<p style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #3D4859">Sauvegarde</p>
+<p style="margin: 4px 0 0; font-weight: 800; color: #B4461A">À vérifier</p>
+<p style="margin: 0; font-size: 14px; color: #3D4859">Dernière réussie il y a 3 jours</p>
+</div>
+<div style="padding: 16px 0">
+<p style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #3D4859">Espace disque</p>
+<p style="margin: 4px 0 0; font-weight: 800">212 Go libres</p>
+<p style="margin: 0; font-size: 14px; color: #3D4859">sur 480 Go</p>
+</div>
+</div>
+</section>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

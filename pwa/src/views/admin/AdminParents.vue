@@ -1,132 +1,152 @@
 <template>
-  <div class="space-y-4 max-w-3xl mx-auto">
-    <div class="bg-white border border-gray-200 shadow-sm rounded-xl p-4 space-y-3">
-      <h2 class="font-semibold text-sm">Parents <span v-if="parents" class="text-gray-500 font-normal">({{ parents.length }})</span></h2>
+  <div class="flex flex-col gap-7">
+    <PageHeader class="!p-0" size="xl" eyebrow="Administration" title="Parents" />
 
-      <!-- Invitations en attente -->
-      <div v-if="enAttente > 0" class="flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 rounded-lg p-3">
-        <span class="text-xs text-amber-800">{{ enAttente }} parent(s) jamais invité(s)</span>
-        <button @click="inviterEnAttente" :disabled="invBusy"
-          class="bg-amber-700 hover:bg-amber-600 text-white disabled:opacity-40 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap">
-          {{ invBusy ? 'Envoi…' : '✉️ Envoyer les invitations' }}
-        </button>
-      </div>
+    <PanneauInvitations :en-attente="data?.enAttente || 0" @termine="execute(data?.page || 1)" />
 
-      <input
-        v-model="recherche"
-        placeholder="🔍 Rechercher par email ou enfant…"
-        class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-brand-500"
-      />
+    <BaseField v-model="recherche" class="max-w-xl" label="Rechercher" type="search" placeholder="Courriel du parent ou nom de l'enfant" autocomplete="off" maxlength="100" />
 
-      <p v-if="parents && !filtres.length" class="text-xs text-gray-500">Aucun parent trouvé.</p>
-
-      <div v-for="p in filtres" :key="p.id" class="border border-gray-200 rounded-lg p-3 space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <div class="text-sm font-medium truncate">{{ p.email }}</div>
-            <div class="text-xs text-gray-500">
-              {{ p.prenom }} · enfant : {{ p.campeur.prenom }} {{ p.campeur.nom }} ({{ p.campeur.semaine.nom }})
-            </div>
-          </div>
-          <div class="flex flex-col items-end gap-1 shrink-0">
-            <span class="text-[10px] px-2 py-0.5 rounded-full" :class="p.compteActif ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'">
-              {{ p.compteActif ? '🟢 Actif' : '⚪ Jamais connecté' }}
-            </span>
-            <span v-if="!p.compteActif" class="text-[10px] px-2 py-0.5 rounded-full" :class="p.invite ? 'bg-brand-100 text-brand-700' : 'bg-amber-100 text-amber-800'">
-              {{ p.invite ? '✉️ Invité' : '⏳ Jamais invité' }}
-            </span>
-            <span class="text-[10px] px-2 py-0.5 rounded-full" :class="p.consentementBiometrie ? 'bg-brand-100 text-brand-700' : 'bg-gray-100 text-gray-500'">
-              {{ p.consentementBiometrie ? '🔐 Reco consentie' : '🚫 Reco non consentie' }}
-            </span>
-          </div>
-        </div>
-        <div class="flex gap-2">
-          <button
-            @click="resend(p)"
-            :disabled="sending === p.id"
-            class="flex-1 bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-40 rounded-lg py-1.5 text-xs font-medium"
-          >
-            {{ sending === p.id ? 'Envoi…' : '✉️ Renvoyer le lien' }}
-          </button>
-          <button @click="remove(p)" class="bg-gray-100 hover:bg-red-100 text-gray-700 rounded-lg px-3 py-1.5 text-xs">🗑️</button>
-        </div>
-      </div>
+    <div v-if="loading && !data" aria-busy="true" class="flex flex-col gap-3">
+      <span class="sr-only" role="status">Chargement des parents</span>
+      <Skeleton v-for="n in 6" :key="n" shape="block" :height="64" />
     </div>
+    <ErrorState v-else-if="error" :message="errorMessage" :retrying="loading" @retry="retry" />
+    <EmptyState v-else-if="!data?.parents.length && qAffiche" icon="recherche" title="Aucun parent trouvé" :description="`Aucun résultat pour « ${qAffiche} ».`">
+      <template #action><BaseButton variant="fantome" @click="recherche = ''">Effacer la recherche</BaseButton></template>
+    </EmptyState>
+    <EmptyState v-else-if="!data?.parents.length" icon="profil" title="Aucun parent" description="Les parents s'ajoutent avec l'import des campeurs.">
+      <template #action><BaseButton to="/admin/campeurs">Aller aux campeurs</BaseButton></template>
+    </EmptyState>
 
-    <p v-if="msg" :class="msg.ok ? 'text-green-600' : 'text-red-600'" class="text-sm text-center">{{ msg.text }}</p>
+    <template v-else>
+      <p class="m-0 text-[15px] text-encre-60" role="status">
+        {{ pluriel(data.total, 'fiche') }}{{ qAffiche ? ` pour « ${qAffiche} »` : '' }}. Un parent a une fiche par enfant.
+      </p>
+      <TableauAdmin legende="Parents" :colonnes="COLONNES" :lignes="data.parents" :busy="loading">
+        <template #email="{ ligne }">
+          <span class="block break-all font-extrabold">{{ ligne.email }}</span>
+          <span v-if="ligne.prenom" class="block text-[15px] font-medium text-encre-60">{{ ligne.prenom }}</span>
+        </template>
+        <template #enfant="{ ligne }">
+          <span class="block">{{ ligne.campeur.prenom }} {{ ligne.campeur.nom }}</span>
+          <span class="block text-[15px] font-medium text-encre-60">{{ ligne.campeur.semaine.nom }}</span>
+        </template>
+        <template #compte="{ ligne }"><StatusBadge v-bind="etatCompte(ligne)" /></template>
+        <template #reco="{ ligne }">
+          <StatusBadge :tone="ligne.consentementBiometrie ? 'ok' : 'neutre'" :label="ligne.consentementBiometrie ? 'Consentie' : 'Non consentie'" />
+        </template>
+        <template #actions="{ ligne }">
+          <div class="flex gap-2 md:justify-end">
+            <BaseButton variant="fantome" size="sm" icon="courriel" :loading="envoi === ligne.id" :disabled="!!envoi && envoi !== ligne.id" @click="envoyerLien(ligne)">
+              {{ ligne.invite ? 'Renvoyer le lien' : 'Envoyer le lien' }}<span class="sr-only"> à {{ ligne.email }}</span>
+            </BaseButton>
+            <BaseButton variant="fantome" size="sm" icon="corbeille" icon-only :loading="suppression === ligne.id" @click="supprimer(ligne)">
+              Supprimer {{ ligne.email }}, parent de {{ ligne.campeur.prenom }}
+            </BaseButton>
+          </div>
+        </template>
+      </TableauAdmin>
+      <PaginationAdmin :page="data.page" :pages="data.pages" :loading="loading" label="Pages de parents" @change="execute" />
+    </template>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import axios from 'axios';
+import BaseButton from '../../components/base/BaseButton.vue';
+import BaseField from '../../components/base/BaseField.vue';
+import EmptyState from '../../components/base/EmptyState.vue';
+import ErrorState from '../../components/base/ErrorState.vue';
+import PageHeader from '../../components/base/PageHeader.vue';
+import Skeleton from '../../components/base/Skeleton.vue';
+import StatusBadge from '../../components/base/StatusBadge.vue';
+import PaginationAdmin from '../../components/admin/PaginationAdmin.vue';
+import PanneauInvitations from '../../components/admin/PanneauInvitations.vue';
+import TableauAdmin from '../../components/admin/TableauAdmin.vue';
+import { pluriel } from '../../components/admin/formats';
+import { messageErreur, useAsync } from '../../composables/useAsync';
+import { useConfirm } from '../../composables/useConfirm';
+import { useToast } from '../../composables/useToast';
 
-const parents = ref(null);
+const COLONNES = [
+  { cle: 'email', label: 'Parent' },
+  { cle: 'enfant', label: 'Enfant' },
+  { cle: 'compte', label: 'Compte' },
+  { cle: 'reco', label: 'Reconnaissance' },
+  { cle: 'actions', label: 'Actions' },
+];
+const LIMITE = 50;
+
+const toast = useToast();
+const confirmer = useConfirm();
+
 const recherche = ref('');
-const sending = ref(null);
-const invBusy = ref(false);
-const msg = ref(null);
+/** Recherche des résultats affichés (la saisie peut être en avance). */
+const qAffiche = ref('');
+const { data, loading, error, errorMessage, execute, retry } = useAsync(charger);
 
-onMounted(load);
-
-async function load() {
-  parents.value = (await axios.get('/api/admin/parents')).data;
+async function charger(page = 1) {
+  const q = recherche.value.trim();
+  const lire = (p) => axios.get('/api/admin/parents', { params: { page: p, limite: LIMITE, ...(q ? { q } : {}) } }).then((r) => r.data);
+  let reponse = await lire(page);
+  // La dernière page s'est vidée (suppression) : on recule.
+  if (page > 1 && page > reponse.pages) reponse = await lire(Math.max(1, reponse.pages));
+  if (q === recherche.value.trim()) qAffiche.value = q;
+  return reponse;
 }
 
-// Nombre de COURRIELS uniques jamais invités (et pas encore actifs)
-const enAttente = computed(() => {
-  if (!parents.value) return 0;
-  const emails = new Set();
-  for (const p of parents.value) if (!p.invite && !p.compteActif) emails.add(p.email);
-  return emails.size;
+let minuterie = null;
+watch(recherche, (v, avant) => {
+  clearTimeout(minuterie);
+  if (v.trim() === avant.trim()) return;
+  minuterie = setTimeout(() => execute(1), 300);
 });
+onBeforeUnmount(() => clearTimeout(minuterie));
 
-async function inviterEnAttente() {
-  invBusy.value = true;
-  msg.value = null;
+function etatCompte(p) {
+  if (p.compteActif) return { tone: 'ok', label: 'Actif' };
+  return p.invite ? { tone: 'info', label: 'Invité, jamais connecté' } : { tone: 'attention', label: 'Jamais invité' };
+}
+
+const envoi = ref(null);
+async function envoyerLien(p) {
+  envoi.value = p.id;
   try {
-    const r = (await axios.post('/api/admin/parents/invite-pending')).data;
-    msg.value = { ok: true, text: `✓ ${r.envoyees} invitation(s) envoyée(s)${r.echecs ? `, ${r.echecs} échec(s)` : ''}.` };
-    await load();
+    const { data: r } = await axios.post(`/api/admin/parents/${p.id}/resend-link`);
+    toast.success(r.message);
+    if (!p.invite) execute(data.value?.page || 1);
   } catch (err) {
-    msg.value = { ok: false, text: err.response?.data?.error || "Erreur lors de l'envoi." };
+    toast.error(messageErreur(err, "Le lien n'a pas pu être envoyé. Réessaie."));
   } finally {
-    invBusy.value = false;
+    envoi.value = null;
   }
 }
 
-const filtres = computed(() => {
-  if (!parents.value) return [];
-  const q = recherche.value.trim().toLowerCase();
-  if (!q) return parents.value;
-  return parents.value.filter(p =>
-    p.email.toLowerCase().includes(q) ||
-    `${p.campeur.prenom} ${p.campeur.nom}`.toLowerCase().includes(q)
-  );
-});
-
-async function resend(p) {
-  sending.value = p.id;
-  msg.value = null;
-  try {
-    const res = await axios.post(`/api/admin/parents/${p.id}/resend-link`);
-    msg.value = { ok: true, text: `✓ ${res.data.message}` };
-  } catch (err) {
-    msg.value = { ok: false, text: err.response?.data?.error || "Erreur lors de l'envoi." };
-  } finally {
-    sending.value = null;
-  }
-}
-
-async function remove(p) {
-  if (!confirm(`Supprimer le parent ${p.email} ?`)) return;
-  msg.value = null;
+const suppression = ref(null);
+async function supprimer(p) {
+  const enfant = `${p.campeur.prenom} ${p.campeur.nom}`;
+  const oui = await confirmer({
+    title: `Supprimer ${p.email}, parent de ${enfant} ?`,
+    confirmLabel: 'Supprimer le parent',
+    destructive: true,
+    consequences: [
+      `Ce parent ne verra plus les photos de ${p.campeur.prenom}. Ses liens d'accès, ses alertes et son historique sont effacés.`,
+      "S'il a un autre enfant inscrit, il garde son accès pour cet enfant.",
+      `${enfant}, ses photos et ses données de visage ne sont pas supprimés.`,
+      'La suppression est irréversible.',
+    ],
+  });
+  if (!oui) return;
+  suppression.value = p.id;
   try {
     await axios.delete(`/api/admin/parents/${p.id}`);
-    msg.value = { ok: true, text: `✓ Parent supprimé.` };
-    await load();
+    toast.success(`${p.email} a été supprimé.`);
+    execute(data.value?.page || 1);
   } catch (err) {
-    msg.value = { ok: false, text: err.response?.data?.error || 'Erreur lors de la suppression.' };
+    toast.error(messageErreur(err, "Le parent n'a pas pu être supprimé. Réessaie."));
+  } finally {
+    suppression.value = null;
   }
 }
 </script>

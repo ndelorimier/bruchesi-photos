@@ -5,7 +5,7 @@ const path = require('path');
 function streamZip(res, files, zipName) {
   res.setHeader('Content-Disposition', `attachment; filename="${zipName}"`);
   res.setHeader('Content-Type', 'application/zip');
-  const archive = archiver('zip', { zlib: { level: 5 } });
+  const archive = archiver('zip', { store: true }); // JPEG déjà compressés : stockage sans compression
   archive.on('error', (err) => {
     console.error('[zip] Archive error:', err);
     if (!res.headersSent) res.status(500).end();

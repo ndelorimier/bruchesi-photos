@@ -1,153 +1,159 @@
 <template>
-  <div class="space-y-4 max-w-3xl mx-auto">
-    <!-- Liste des semaines -->
-    <div class="bg-white border border-gray-200 shadow-sm rounded-xl p-4 space-y-3">
-      <h2 class="font-semibold text-sm">Semaines existantes</h2>
-      <p v-if="semaines && !semaines.length" class="text-xs text-gray-500">Aucune semaine créée pour l'instant.</p>
+  <div class="flex flex-col gap-7">
+    <PageHeader class="!p-0" size="xl" eyebrow="Administration" title="Semaines">
+      <template #action><BaseButton variant="feu" icon="plus" @click="ouvrir()">Créer une semaine</BaseButton></template>
+    </PageHeader>
 
-      <div v-for="s in semaines" :key="s.id" class="border border-gray-200 rounded-lg p-3">
-        <!-- Mode lecture -->
-        <div v-if="editId !== s.id" class="flex items-center justify-between gap-2">
-          <div>
-            <div class="text-sm font-medium">{{ s.nom }}</div>
-            <div class="text-xs text-gray-500">
-              {{ fmt(s.dateDebut) }} → {{ fmt(s.dateFin) }} · {{ s._count.campeurs }} campeur(s)
-            </div>
-          </div>
-          <div class="flex gap-2 shrink-0">
-            <button @click="startEdit(s)" class="text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg px-3 py-1.5">✏️</button>
-            <button @click="remove(s)" class="text-xs bg-gray-100 hover:bg-red-100 text-gray-700 rounded-lg px-3 py-1.5">🗑️</button>
-          </div>
-        </div>
-
-        <!-- Mode édition -->
-        <div v-else class="space-y-2">
-          <input v-model="editForm.nom" class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:border-brand-500" />
-          <div class="flex gap-2">
-            <input type="date" v-model="editForm.dateDebut" class="flex-1 bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:border-brand-500" />
-            <input type="date" v-model="editForm.dateFin" :min="editForm.dateDebut" class="flex-1 bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:border-brand-500" />
-          </div>
-          <div class="flex gap-2">
-            <button @click="saveEdit(s.id)" class="flex-1 bg-brand-500 hover:bg-brand-600 text-white rounded-lg py-1.5 text-xs font-semibold">Enregistrer</button>
-            <button @click="editId = null" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg py-1.5 text-xs">Annuler</button>
-          </div>
-        </div>
-      </div>
+    <div v-if="loading && !semaines" aria-busy="true" class="flex flex-col gap-3">
+      <span class="sr-only" role="status">Chargement des semaines</span>
+      <Skeleton v-for="n in 4" :key="n" shape="block" :height="64" />
     </div>
-
-    <!-- Créer une semaine -->
-    <div class="bg-white border border-gray-200 shadow-sm rounded-xl p-4 space-y-3">
-      <h2 class="font-semibold text-sm">Créer une semaine</h2>
-      <input
-        v-model="form.nom"
-        placeholder="Nom (ex: Semaine 1)"
-        class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-brand-500"
-      />
-      <div class="flex gap-2">
-        <div class="flex-1 space-y-1">
-          <label class="text-xs text-gray-500">Début</label>
-          <input type="date" v-model="form.dateDebut" class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:border-brand-500" />
+    <ErrorState v-else-if="error" :message="errorMessage" :retrying="loading" @retry="retry" />
+    <EmptyState v-else-if="!semaines?.length" icon="calendrier" title="Aucune semaine" description="Crée une semaine pour pouvoir y importer des campeurs." />
+    <TableauAdmin v-else legende="Semaines du camp" :colonnes="COLONNES" :lignes="semaines" :busy="loading">
+      <template #nom="{ ligne }"><span class="font-extrabold">{{ ligne.nom }}</span></template>
+      <template #dates="{ ligne }">{{ jourAnnee(ligne.dateDebut) }} au {{ jourAnnee(ligne.dateFin) }}</template>
+      <template #campeurs="{ ligne }">{{ ligne._count.campeurs }}</template>
+      <template #etat="{ ligne }"><StatusBadge v-bind="ETATS_SEMAINE[etatSemaine(ligne)]" /></template>
+      <template #actions="{ ligne }">
+        <div class="flex gap-2 md:justify-end">
+          <BaseButton variant="fantome" size="sm" icon="crayon" icon-only @click="ouvrir(ligne)">Modifier {{ ligne.nom }}</BaseButton>
+          <BaseButton variant="fantome" size="sm" icon="corbeille" icon-only :loading="suppression === ligne.id" @click="supprimer(ligne)">Supprimer {{ ligne.nom }}</BaseButton>
         </div>
-        <div class="flex-1 space-y-1">
-          <label class="text-xs text-gray-500">Fin</label>
-          <input type="date" v-model="form.dateFin" :min="form.dateDebut" class="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 focus:border-brand-500" />
-        </div>
-      </div>
-      <p v-if="form.dateDebut && form.dateFin" class="text-xs text-brand-600 text-center">
-        📅 {{ fmtIso(form.dateDebut) }} → {{ fmtIso(form.dateFin) }} ({{ nbJours }} jour{{ nbJours > 1 ? 's' : '' }})
-      </p>
-      <button
-        @click="create"
-        :disabled="!form.nom || !form.dateDebut || !form.dateFin"
-        class="w-full bg-brand-500 hover:bg-brand-600 text-white disabled:opacity-40 rounded-lg py-2 text-sm font-semibold"
-      >
-        Créer la semaine
-      </button>
-    </div>
+      </template>
+    </TableauAdmin>
 
-    <p v-if="msg" :class="msg.ok ? 'text-green-600' : 'text-red-600'" class="text-sm text-center">{{ msg.text }}</p>
+    <BaseModal v-model:open="ouvert" :title="editee ? `Modifier « ${editee.nom} »` : 'Créer une semaine'" :persistent="enCours">
+      <form id="form-semaine" class="flex flex-col gap-5" novalidate @submit.prevent="enregistrer">
+        <BaseField v-model.trim="form.nom" label="Nom" placeholder="Semaine 1" autocomplete="off" required data-autofocus :error="erreurs.nom" />
+        <div class="grid gap-5 sm:grid-cols-2">
+          <BaseField v-model="form.dateDebut" label="Début" type="date" required :error="erreurs.dateDebut" />
+          <BaseField v-model="form.dateFin" label="Fin" type="date" required :min="form.dateDebut || undefined" :error="erreurs.dateFin" />
+        </div>
+        <p v-if="nbJours > 0" class="m-0 font-bold" role="status">
+          {{ jourSemaine(form.dateDebut) }} au {{ jourSemaine(form.dateFin) }} ({{ pluriel(nbJours, 'jour') }})
+        </p>
+        <p v-if="erreurs.general" role="alert" class="m-0 font-bold text-feu-texte">{{ erreurs.general }}</p>
+      </form>
+      <template #footer="{ close }">
+        <BaseButton variant="fantome" :disabled="enCours" @click="close()">Annuler</BaseButton>
+        <BaseButton type="submit" form="form-semaine" :loading="enCours">{{ editee ? 'Enregistrer' : 'Créer la semaine' }}</BaseButton>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { computed, ref } from 'vue';
 import axios from 'axios';
+import BaseButton from '../../components/base/BaseButton.vue';
+import BaseField from '../../components/base/BaseField.vue';
+import BaseModal from '../../components/base/BaseModal.vue';
+import EmptyState from '../../components/base/EmptyState.vue';
+import ErrorState from '../../components/base/ErrorState.vue';
+import PageHeader from '../../components/base/PageHeader.vue';
+import Skeleton from '../../components/base/Skeleton.vue';
+import StatusBadge from '../../components/base/StatusBadge.vue';
+import TableauAdmin from '../../components/admin/TableauAdmin.vue';
+import { ETATS_SEMAINE, etatSemaine, jourAnnee, pluriel } from '../../components/admin/formats';
+import { messageErreur, useAsync } from '../../composables/useAsync';
+import { useConfirm } from '../../composables/useConfirm';
+import { useToast } from '../../composables/useToast';
 
-const semaines = ref(null);
+const COLONNES = [
+  { cle: 'nom', label: 'Semaine' },
+  { cle: 'dates', label: 'Dates' },
+  { cle: 'campeurs', label: 'Campeurs' },
+  { cle: 'etat', label: 'État' },
+  { cle: 'actions', label: 'Actions' },
+];
+
+const toast = useToast();
+const confirmer = useConfirm();
+const { data: semaines, loading, error, errorMessage, execute, retry } = useAsync(() => axios.get('/api/admin/semaines').then((r) => r.data));
+
+// --- Création et modification ---
+const ouvert = ref(false);
+const editee = ref(null);
 const form = ref({ nom: '', dateDebut: '', dateFin: '' });
-const editId = ref(null);
-const editForm = ref({});
-const msg = ref(null);
+const erreurs = ref({});
+const enCours = ref(false);
 
-onMounted(load);
-
-async function load() {
-  semaines.value = (await axios.get('/api/admin/semaines')).data;
-}
-
+const minuit = (jour) => new Date(`${jour}T00:00:00`);
+const jourSemaine = (jour) => minuit(jour).toLocaleDateString('fr-CA', { weekday: 'short', day: 'numeric', month: 'short' });
+// Date ISO → valeur d'un champ date (AAAA-MM-JJ)
+const versChamp = (d) => new Date(d).toISOString().slice(0, 10);
 const nbJours = computed(() => {
   if (!form.value.dateDebut || !form.value.dateFin) return 0;
-  const diff = new Date(`${form.value.dateFin}T00:00:00`) - new Date(`${form.value.dateDebut}T00:00:00`);
-  return Math.round(diff / 86_400_000) + 1;
+  return Math.round((minuit(form.value.dateFin) - minuit(form.value.dateDebut)) / 86_400_000) + 1;
 });
 
-function fmt(d) {
-  return new Date(d).toLocaleDateString('fr-CA', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-function fmtIso(d) {
-  return new Date(`${d}T00:00:00`).toLocaleDateString('fr-CA', { weekday: 'short', day: 'numeric', month: 'short' });
-}
-// DateTime ISO → valeur input date (YYYY-MM-DD)
-function toInputDate(d) {
-  return new Date(d).toISOString().slice(0, 10);
+function ouvrir(s = null) {
+  editee.value = s;
+  form.value = s
+    ? { nom: s.nom, dateDebut: versChamp(s.dateDebut), dateFin: versChamp(s.dateFin) }
+    : { nom: '', dateDebut: '', dateFin: '' };
+  erreurs.value = {};
+  ouvert.value = true;
 }
 
-async function create() {
-  msg.value = null;
+async function enregistrer() {
+  if (enCours.value) return;
+  const e = {};
+  if (!form.value.nom) e.nom = 'Donne un nom à la semaine.';
+  if (!form.value.dateDebut) e.dateDebut = 'Choisis la date de début.';
+  if (!form.value.dateFin) e.dateFin = 'Choisis la date de fin.';
+  else if (form.value.dateDebut && nbJours.value < 1) e.dateFin = 'La fin doit être après le début.';
+  erreurs.value = e;
+  if (Object.keys(e).length) return;
+
+  enCours.value = true;
+  const corps = {
+    nom: form.value.nom,
+    dateDebut: minuit(form.value.dateDebut).toISOString(),
+    dateFin: minuit(form.value.dateFin).toISOString(),
+  };
   try {
-    await axios.post('/api/admin/semaines', {
-      nom: form.value.nom,
-      dateDebut: new Date(`${form.value.dateDebut}T00:00:00`).toISOString(),
-      dateFin: new Date(`${form.value.dateFin}T00:00:00`).toISOString(),
-    });
-    msg.value = { ok: true, text: `✓ Semaine « ${form.value.nom} » créée.` };
-    form.value = { nom: '', dateDebut: '', dateFin: '' };
-    await load();
+    if (editee.value) await axios.put(`/api/admin/semaines/${editee.value.id}`, corps);
+    else await axios.post('/api/admin/semaines', corps);
+    toast.success(editee.value ? 'Semaine mise à jour.' : `Semaine « ${corps.nom} » créée.`);
+    ouvert.value = false;
+    execute();
   } catch (err) {
-    msg.value = { ok: false, text: err.response?.data?.error || 'Erreur lors de la création.' };
+    erreurs.value = { general: messageErreur(err, "La semaine n'a pas pu être enregistrée. Réessaie.") };
+  } finally {
+    enCours.value = false;
   }
 }
 
-function startEdit(s) {
-  editId.value = s.id;
-  editForm.value = { nom: s.nom, dateDebut: toInputDate(s.dateDebut), dateFin: toInputDate(s.dateFin) };
-}
-
-async function saveEdit(id) {
-  msg.value = null;
-  try {
-    await axios.put(`/api/admin/semaines/${id}`, {
-      nom: editForm.value.nom,
-      dateDebut: new Date(`${editForm.value.dateDebut}T00:00:00`).toISOString(),
-      dateFin: new Date(`${editForm.value.dateFin}T00:00:00`).toISOString(),
-    });
-    editId.value = null;
-    msg.value = { ok: true, text: '✓ Semaine mise à jour.' };
-    await load();
-  } catch (err) {
-    msg.value = { ok: false, text: err.response?.data?.error || 'Erreur lors de la mise à jour.' };
+// --- Suppression ---
+const suppression = ref(null);
+async function supprimer(s) {
+  // L'API refuse tant qu'il reste des campeurs : inutile de demander une confirmation.
+  if (s._count.campeurs > 0) {
+    toast.error(`« ${s.nom} » ne peut pas être supprimée : elle compte encore ${pluriel(s._count.campeurs, 'campeur')}. Supprime-les d'abord.`);
+    return;
   }
-}
-
-async function remove(s) {
-  if (!confirm(`Supprimer « ${s.nom} » ?`)) return;
-  msg.value = null;
+  const oui = await confirmer({
+    title: `Supprimer « ${s.nom} » ?`,
+    confirmLabel: 'Supprimer la semaine',
+    destructive: true,
+    consequences: [
+      "Aucun campeur n'y est rattaché.",
+      "Ses photos, s'il y en a, sont conservées et passent à « Sans semaine ».",
+      'La suppression est irréversible.',
+    ],
+  });
+  if (!oui) return;
+  suppression.value = s.id;
   try {
     await axios.delete(`/api/admin/semaines/${s.id}`);
-    msg.value = { ok: true, text: `✓ Semaine « ${s.nom} » supprimée.` };
-    await load();
+    toast.success(`Semaine « ${s.nom} » supprimée.`);
+    execute();
   } catch (err) {
-    msg.value = { ok: false, text: err.response?.data?.error || 'Erreur lors de la suppression.' };
+    toast.error(messageErreur(err, "La semaine n'a pas pu être supprimée. Réessaie."));
+  } finally {
+    suppression.value = null;
   }
 }
 </script>

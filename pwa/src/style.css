@@ -2,12 +2,184 @@
 @tailwind components;
 @tailwind utilities;
 
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  font-family: 'Montserrat', system-ui, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+/* ============================================================
+   JETONS — Bruchési Photos, direction « L'affiche du lac »
+   Mêmes noms et mêmes valeurs que le site du camp
+   (`docs/maquette/tokens-site.css`, source de vérité).
+   Les couleurs sont doublées dans `tailwind.config.js` : modifier les deux.
+
+   CONTRASTES MESURÉS — à relire avant de poser du texte sur un aplat.
+     encre sur feu ............ 4,62:1  OK
+     crème ou blanc sur feu ... 2,93:1  INTERDIT pour du texte
+     feu-texte sur crème ...... 4,71:1  OK      (sur papier : 5,35:1)
+     feu-texte sur sable ...... 4,19:1  interdit
+     feu sur encre ............ 4,62:1  OK
+     encre sur ciel ........... 9,65:1  OK
+     encre sur feu-doux ....... 7,77:1  OK
+     encre-60 sur crème ....... 7,95:1  OK
+     encre-brume sur encre .... 10,42:1 OK
+     papier sur feu-texte ..... 5,35:1  OK (bouton « danger »)
+   ============================================================ */
+:root {
+  /* --- Couleurs de marque --- */
+  --creme: #F4EDE0;   /* fond de page */
+  --sable: #EAE0CE;
+  --papier: #FFFCF6;  /* cartes, champs */
+  --encre: #14233A;   /* texte et fonds sombres */
+  --encre-60: #3D4859;        /* texte secondaire, OPAQUE */
+  --encre-brume: #C9D3DF;     /* texte secondaire sur encre */
+  --encre-lumiere: #DCE3EC;
+  --encre-survol: #1D3250;    /* survol d'un aplat encre (le « fantôme » du site) */
+  --ciel: #A8D0E8;
+  --feu: #E4642B;        /* actions, accents : texte ENCRE dessus */
+  --feu-doux: #EFA57C;   /* grandes surfaces */
+  --feu-texte: #B4461A;  /* orange lisible sur crème et papier */
+  --feu-survol: #EC7A47; /* survol d'un aplat feu ; encre dessus : 5,6:1 */
+
+  --voile: #14233AE6;             /* derrière une fenêtre modale */
+  --voile-visionneuse: #14233AF2; /* derrière la visionneuse de photos */
+
+  /* --- Paliers d'état (pastilles) --- */
+  --dispo-ok-fond: #E4F2E4;
+  --dispo-ok-texte: #2C6B33;
+  --dispo-presque-fond: #FDEEDF;
+  --dispo-presque-texte: #A9541D;
+  --dispo-complet-fond: #EDEDED;
+  --dispo-complet-texte: #6B6B6B;
+  --dispo-bientot-fond: var(--ciel);
+  --dispo-bientot-texte: var(--encre);
+
+  /* --- Danger : pas de rouge dans la palette, on reste dans le feu --- */
+  --danger: var(--feu-texte);        /* aplat du bouton destructif, texte papier dessus */
+  --danger-fond: var(--dispo-presque-fond);
+
+  /* --- Gabarit de photo en cours de chargement --- */
+  --gabarit-fond: #E9F2FA;
+  --gabarit-rayure: #DCE9F5;
+
+  /* --- Focus : deux tons, selon le fond ---
+     `--feu` mesure 2,93:1 sur crème : il ne sert jamais d'indicateur de focus. */
+  --focus-largeur: 3px;
+  --focus-decalage: 3px;
+  --focus-clair: var(--creme);   /* anneau sur fonds encre */
+  --focus-sombre: var(--encre);  /* anneau sur crème, papier, sable, ciel, feu, feu-doux */
+  --focus-halo: 8px;             /* deuxième ton, dépasse l'anneau de 2 px */
+  --focus-halo-clair: var(--creme);
+  --focus-halo-sombre: var(--encre);
+
+  /* --- Formes --- */
+  --rayon: 16px;            /* blocs et images */
+  --rayon-champ: 12px;
+  --rayon-vignette: 10px;
+  --rayon-pastille: 999px;  /* boutons et pastilles */
+  --filet-fin-couleur: #14233A4D;
+  --filet: 2px solid var(--encre);
+  --filet-fin: 1px solid var(--filet-fin-couleur);
+  --filet-clair: 2px solid var(--creme);
+  --filet-fin-clair: 1px solid #F4EDE040;
+
+  /* --- Mesures --- */
+  --cible: 44px;       /* cible tactile minimale */
+  --champ-haut: 52px;  /* champ de formulaire et bouton principal */
+  --nav-haut: 0px;     /* hauteur de la barre du bas ; posée par NavBar quand elle est affichée */
+
+  /* --- Mouvement --- */
+  --sortie: cubic-bezier(.2, .7, .2, 1);
+  --soft: cubic-bezier(.22, .61, .36, 1);
+  --quick: 180ms;
+  --base: 420ms;
+
+  /* --- Typographie --- */
+  --display: "Anton", Impact, "Arial Narrow", sans-serif;
+  --corps: "Red Hat Display Variable", system-ui, sans-serif;
+  --surtitre-taille: 14px;
+  --surtitre-espace: .14em;
+  --etiquette: 13px;
+  --etiquette-espace: .1em;
 }
-/* Titres dans la graisse Gotham-like, légèrement resserrés (charte Bruchési) */
-h1, h2, h3, .font-display { letter-spacing: -0.01em; }
+
+@layer base {
+  * { box-sizing: border-box; }
+
+  html { background: var(--creme); }
+
+  body {
+    margin: 0;
+    background: var(--creme);
+    color: var(--encre);
+    font-family: var(--corps);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1, h2, h3 { letter-spacing: -0.01em; }
+
+  /* Focus visible à deux tons. `:where()` garde la spécificité à zéro : les vues
+     qui posent encore leurs propres anneaux Tailwind (`focus:ring-*`) les gardent. */
+  :where(a, button, input, select, textarea, summary, [tabindex], [role="button"]):focus-visible {
+    outline: var(--focus-largeur) solid var(--focus-sombre);
+    outline-offset: var(--focus-decalage);
+    box-shadow: 0 0 0 var(--focus-halo) var(--focus-halo-clair);
+  }
+  /* Sur un fond encre : poser `.sur-encre` sur le conteneur (PageHeader encre,
+     NavBar et les boutons `on-dark` le font déjà). */
+  :where(.sur-encre) :where(a, button, input, select, textarea, summary, [tabindex], [role="button"]):focus-visible,
+  :where(.sur-encre):focus-visible {
+    outline-color: var(--focus-clair);
+    box-shadow: 0 0 0 var(--focus-halo) var(--focus-halo-sombre);
+  }
+  /* Une zone claire (carte, fenêtre) posée à l'intérieur d'un fond encre. */
+  :where(.sur-clair) :where(a, button, input, select, textarea, summary, [tabindex], [role="button"]):focus-visible {
+    outline-color: var(--focus-sombre);
+    box-shadow: 0 0 0 var(--focus-halo) var(--focus-halo-clair);
+  }
+}
+
+@layer components {
+  /* Surtitre : petite ligne en capitales espacées, au-dessus d'un titre. */
+  .surtitre {
+    font-size: var(--surtitre-taille);
+    font-weight: 700;
+    letter-spacing: var(--surtitre-espace);
+    text-transform: uppercase;
+    line-height: 1.3;
+    color: var(--feu-texte);
+  }
+  .sur-encre .surtitre { color: var(--feu); }
+
+  /* Titre de page : Anton, capitales. Réservé aux titres de page (PageHeader). */
+  .titre-affiche {
+    font-family: var(--display);
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: -0.005em;
+    line-height: 1.04;
+  }
+
+  /* Titre de section : Red Hat Display 800, filet encre de 2 px dessous. */
+  .titre-section {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: var(--filet);
+    padding-bottom: 8px;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  /* Vignette de photo en attente de chargement (rayures de la maquette). */
+  .gabarit-photo {
+    background: repeating-linear-gradient(135deg, var(--gabarit-fond) 0 14px, var(--gabarit-rayure) 14px 28px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
