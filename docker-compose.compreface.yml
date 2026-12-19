@@ -10,7 +10,7 @@
 # Versions figées (reproductibilité) + limites mémoire (protège l'app sur le
 # DS1520+ 8 Go). Le port 8000 n'est PAS routé par le tunnel Cloudflare : il
 # est publié sur 127.0.0.1 du NAS seulement (l'API le joint par le réseau Docker :
-# http://compreface:8000, sans passer par le port publié). Pour l'interface admin
+# http://compreface (port 80 interne), sans passer par le port publié). Pour l'interface admin
 # depuis un poste : ssh -L 8000:127.0.0.1:8000 user@nas puis http://localhost:8000
 #
 # Mot de passe de la base CompreFace : variable COMPREFACE_DB_PASSWORD (.env).
@@ -98,7 +98,7 @@ services:
         condition: service_healthy
 
   # Proxy : expose l'API + l'admin CompreFace sur le port 8000 (127.0.0.1 du NAS)
-  # → dans .env : COMPREFACE_URL=http://compreface:8000 (résolu via bruchesi-net)
+  # → dans .env : COMPREFACE_URL=http://compreface (port 80 interne, résolu via bruchesi-net)
   compreface:
     image: nginx:alpine
     restart: unless-stopped
